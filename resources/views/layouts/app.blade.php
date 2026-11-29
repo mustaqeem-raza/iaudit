@@ -1,53 +1,36 @@
 <!DOCTYPE html>
 <html lang="{{ str_replace('_', '-', app()->getLocale()) }}">
     <head>
-        <meta charset="utf-8">
-        <meta name="viewport" content="width=device-width, initial-scale=1">
-        <meta name="csrf-token" content="{{ csrf_token() }}">
-
-        <title>{{ config('app.name', 'Laravel') }}</title>
-
-        <!-- Fonts -->
-        <link rel="preconnect" href="https://fonts.bunny.net">
-        <link href="https://fonts.bunny.net/css?family=figtree:400,500,600&display=swap" rel="stylesheet" />
-
-        <!-- Scripts & Styles (CDN — no Node/Vite build step required) -->
-        <script src="https://cdn.tailwindcss.com"></script>
-        <script>
-            tailwind.config = {
-                theme: {
-                    extend: {
-                        fontFamily: {
-                            sans: ['Figtree', 'ui-sans-serif', 'system-ui', 'sans-serif'],
-                        },
-                    },
-                },
-            };
-        </script>
-        <script defer src="https://cdn.jsdelivr.net/npm/alpinejs@3.x.x/dist/cdn.min.js"></script>
-        <script src="https://cdn.jsdelivr.net/npm/axios/dist/axios.min.js"></script>
-        <script>
-            window.axios = axios;
-            window.axios.defaults.headers.common['X-Requested-With'] = 'XMLHttpRequest';
-        </script>
+        @include('layouts.head', ['title' => $title])
     </head>
-    <body class="font-sans antialiased">
-        <div class="min-h-screen bg-gray-100">
+    <body>
+        <div class="shell">
             @include('layouts.navigation')
 
-            <!-- Page Heading -->
-            @isset($header)
-                <header class="bg-white shadow">
-                    <div class="max-w-7xl mx-auto py-6 px-4 sm:px-6 lg:px-8">
-                        {{ $header }}
+            <div class="content">
+                <header class="top">
+                    <div>
+                        <h1>{{ $title }}</h1>
+                        <small>{{ $subtitle }}</small>
                     </div>
                 </header>
-            @endisset
 
-            <!-- Page Content -->
-            <main>
-                {{ $slot }}
-            </main>
+                @include('layouts.messages')
+
+                <main id="main" class="stack">
+                    {{ $slot }}
+                </main>
+            </div>
         </div>
+
+        <script>
+            // A form with data-confirm="…" asks before it is sent (used by every delete button).
+            document.addEventListener('submit', function (event) {
+                var message = event.target.dataset.confirm;
+                if (message && !confirm(message)) {
+                    event.preventDefault();
+                }
+            });
+        </script>
     </body>
 </html>

@@ -1,144 +1,248 @@
-<x-app-layout>
-    <x-slot name="header">
-        <h2 class="font-semibold text-xl text-gray-800 leading-tight">
-            {{ __('Import Questions') }}
-        </h2>
-    </x-slot>
+{{--
+    Import & export, laid out like the mockup's import screen. ExcelImportController
+    shows one step at a time ($step 1–4) and passes that step's data; the Export card
+    is on every step. Week 3 adds the before/after preview and versions.
+--}}
+@php($steps = ['Upload file', 'Map fields', 'Check rows', 'Imported'])
 
-    <div class="py-12">
-        <div class="max-w-4xl mx-auto sm:px-6 lg:px-8 space-y-6">
+<x-app-layout title="Import & export" subtitle="CSV and Excel files, mapped and checked">
+    <section class="card stack">
+        <div>
+            <h2>Import &amp; export</h2>
+            <p class="sub">Map fields, check every row, then import the valid ones.</p>
+        </div>
 
-            <div class="bg-white overflow-hidden shadow-sm sm:rounded-lg">
-                <div class="p-6 text-gray-900 space-y-4">
-                    <x-auth-session-status class="mb-2" :status="session('success')" />
-                    <x-error-session-status class="mb-2" :status="session('error')" />
+        <ol class="steps">
+            @foreach ($steps as $index => $name)
+                <li @class(['step', 'on' => $index + 1 === $step, 'done' => $index + 1 < $step]) @if ($index + 1 === $step) aria-current="step" @endif>
+                    {{-- The list already numbers the steps for screen readers; only the ✓ of a finished step is read out. --}}
+                    <i @if ($index + 1 >= $step) aria-hidden="true" @endif>{{ $index + 1 < $step ? '✓' : $index + 1 }}</i>{{ $name }}
+                </li>
+            @endforeach
+        </ol>
 
-                    @if ($errors->any())
-                        <div class="font-medium text-sm text-red-600">
-                            <ul class="list-disc list-inside">
-                                @foreach ($errors->all() as $error)
-                                    <li>{{ $error }}</li>
-                                @endforeach
-                            </ul>
-                        </div>
-                    @endif
-
-                    <p class="text-sm text-gray-600">
-                        Upload the question-bank workbook (<code>.xlsx</code>) to import its
-                        <code>Data</code> sheet.
-                    </p>
-
-                    @if (! session('success') && ! session('error') && ! session('importSummary') && ! $errors->any())
-                        <div class="rounded-md bg-amber-50 border border-amber-200 p-4 text-sm text-amber-800">
-                            <p class="font-medium">Re-importing updates this template in place.</p>
-                            <ul class="mt-2 list-disc list-inside space-y-1 text-amber-700">
-                                <li>Submitted audit answers stay attached to their questions.</li>
-                                <li>Questions removed from the sheet are deleted only if they have no answers.</li>
-                                <li>Otherwise they are retired so existing audits still render.</li>
-                            </ul>
-                        </div>
-                    @endif
-
-                    <form method="POST" action="{{ route('questions.import.store') }}" enctype="multipart/form-data" class="space-y-4">
-                        @csrf
-
-                        <div>
-                            <x-input-label for="workbook" value="Workbook (.xlsx)" />
-                            <input id="workbook" name="workbook" type="file" accept=".xlsx,.xls" required
-                                class="mt-1 block w-full text-sm text-gray-600 border border-gray-300 rounded-md file:mr-4 file:py-2 file:px-4 file:border-0 file:text-sm file:font-semibold file:bg-indigo-50 file:text-indigo-700 hover:file:bg-indigo-100" />
-                            <x-input-error :messages="$errors->get('workbook')" class="mt-2" />
-                        </div>
-
-                        <x-primary-button>
-                            {{ __('Import') }}
-                        </x-primary-button>
-                    </form>
+        @if ($step === 1)
+            <div class="drop">
+                <div class="grow">
+                    <h3>Start from the current questions</h3>
+                    <p class="sub">Download the live question set, edit it in Excel, then upload it below. Its columns are matched automatically.</p>
                 </div>
+                @include('questions.export-links')
             </div>
 
-            @if (session('importSummary'))
-                @php($summary = session('importSummary'))
+            <form method="POST" action="{{ route('questions.import.store') }}" enctype="multipart/form-data" class="stack measure">
+                @csrf
 
-                <div class="bg-white overflow-hidden shadow-sm sm:rounded-lg border-t-4 border-green-500">
-                    <div class="p-6 text-gray-900 space-y-4">
-                        <div class="flex items-start gap-3">
-                            <span class="text-2xl leading-none" aria-hidden="true">✅</span>
-                            <div>
-                                <h3 class="font-semibold text-lg text-gray-800">
-                                    Template <span class="font-mono">{{ $summary['template'] }}</span> is fully up to date
-                                </h3>
-                                <p class="text-sm text-gray-600 mt-1">
-                                    {{ $summary['liveTotals']['question'] ?? 0 }} questions,
-                                    {{ $summary['liveTotals']['text'] ?? 0 }} text blocks, and
-                                    {{ $summary['liveTotals']['criteria'] ?? 0 }} criteria items from this
-                                    workbook are now live in the database.
-                                </p>
-                            </div>
-                        </div>
+                <label class="field">Or choose your own file (CSV or Excel)
+                    <input name="file" type="file" accept=".csv,.txt,.xlsx,.xls" required>
+                </label>
+                <p class="sub">
+                    CSV, .xlsx or .xls, up to 10 MB, with columns for Question ID, Section, Question and Answer options
+                    (Priority is optional). An import adds and updates questions; questions that are not in the file are left as they are.
+                </p>
 
-                        <table class="min-w-full text-sm text-left">
-                            <thead>
-                                <tr class="text-xs text-gray-500 uppercase tracking-wide">
-                                    <th class="py-1 pr-4">Row type</th>
-                                    <th class="py-1 pr-4">Removed</th>
-                                    <th class="py-1 pr-4">Updated</th>
-                                    <th class="py-1 pr-4">Imported (new)</th>
-                                    <th class="py-1 pr-4">Now in database</th>
-                                </tr>
-                            </thead>
-                            <tbody>
-                                @foreach (['question' => 'Questions', 'text' => 'Text blocks', 'criteria' => 'Criteria'] as $key => $label)
-                                    <tr class="border-t border-gray-100">
-                                        <td class="py-1 pr-4">{{ $label }}</td>
-                                        <td class="py-1 pr-4 text-gray-500">{{ $summary['replaced'][$key] ?? 0 }}</td>
-                                        <td class="py-1 pr-4 text-gray-700">{{ $summary['updated'][$key] ?? 0 }}</td>
-                                        <td class="py-1 pr-4 font-medium text-green-700">{{ $summary['created'][$key] ?? 0 }}</td>
-                                        <td class="py-1 pr-4 font-semibold">{{ $summary['liveTotals'][$key] ?? 0 }}</td>
-                                    </tr>
-                                @endforeach
-                            </tbody>
-                        </table>
-
-                        @if (empty($summary['skipped']))
-                            <p class="text-sm text-green-700 flex items-center gap-1.5">
-                                <span>✓</span>
-                                <span>Every row with data imported cleanly — nothing needs attention.</span>
-                            </p>
-                        @else
-                            <details class="text-sm" open>
-                                <summary class="cursor-pointer font-medium text-amber-700">
-                                    {{ count($summary['skipped']) }} row(s) need a look
-                                </summary>
-                                <ul class="list-disc list-inside mt-2 text-gray-600 space-y-1">
-                                    @foreach ($summary['skipped'] as $s)
-                                        <li>Row {{ $s['row'] }}: {{ $s['reason'] }}</li>
-                                    @endforeach
-                                </ul>
-                            </details>
-                        @endif
-
-                        @if (!empty($summary['blankRowsIgnored']))
-                            <p class="text-xs text-gray-400">
-                                ({{ $summary['blankRowsIgnored'] }} empty row(s) in the sheet were ignored automatically — normal spreadsheet formatting noise, not a data problem.)
-                            </p>
-                        @endif
-
-                        @if (!empty($summary['warnings']))
-                            <details class="text-sm">
-                                <summary class="cursor-pointer font-medium text-gray-500">
-                                    {{ count($summary['warnings']) }} data-quality warning(s) (informational only)
-                                </summary>
-                                <ul class="list-disc list-inside mt-2 text-gray-500 space-y-1 max-h-64 overflow-y-auto">
-                                    @foreach ($summary['warnings'] as $w)
-                                        <li>{{ $w }}</li>
-                                    @endforeach
-                                </ul>
-                            </details>
-                        @endif
-                    </div>
+                <div class="row">
+                    <button class="btn primary" type="submit">Upload</button>
                 </div>
+            </form>
+        @elseif ($step === 2)
+            <form method="POST" action="{{ route('questions.import.map.store') }}" class="stack">
+                @csrf
+
+                <div>
+                    <h3>Map the columns in {{ $state['name'] }}</h3>
+                    <p class="sub">
+                        {{ $rowCount }} data {{ Str::plural('row', $rowCount) }} found{{ $state['sheetName'] ? ' on sheet ' . $state['sheetName'] : '' }}.
+                        Columns were matched by name. Adjust any that look wrong.
+                    </p>
+                </div>
+
+                @if ($state['workbook'])
+                    <p class="note">
+                        This is the question workbook. Only its question rows are read; its template, text and criteria rows
+                        are left out. Every import needs an Answer options column, as well as Question ID, Section and Question.
+                    </p>
+                @endif
+
+                {{-- Rows with no Template column (or a blank one) go to this template. It only needs choosing when there is more than one. --}}
+                @if ($templates->count() > 1)
+                    <label class="field measure">Template for rows that don't name one
+                        <select name="template" required>
+                            @foreach ($templates as $template)
+                                <option value="{{ $template }}" @selected($state['template'] === $template)>{{ $template }}</option>
+                            @endforeach
+                        </select>
+                    </label>
+                @else
+                    <input type="hidden" name="template" value="{{ $templates->first() }}">
+                @endif
+
+                <div class="tablewrap">
+                    <table class="data">
+                        <thead>
+                            <tr>
+                                <th>Column in file</th>
+                                <th>First value</th>
+                                <th>Maps to</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach ($fileColumns as $index => $column)
+                                <tr>
+                                    <td><b>{{ $column['header'] }}</b></td>
+                                    <td class="q"><span class="sub">{{ $column['first'] }}</span></td>
+                                    <td>
+                                        <select name="columns[{{ $index }}]" aria-label="Field for column {{ $column['header'] }}">
+                                            <option value="">Ignore this column</option>
+                                            @foreach ($fields as $key => $field)
+                                                <option value="{{ $key }}" @selected(($state['columns'][$index] ?? null) === $key)>{{ $field['label'] }}{{ $field['required'] ? ' (required)' : '' }}</option>
+                                            @endforeach
+                                        </select>
+                                    </td>
+                                </tr>
+                            @endforeach
+                        </tbody>
+                    </table>
+                </div>
+
+                @if ($missing)
+                    <p class="note">Still needed: {{ implode(', ', $missing) }}.</p>
+                @else
+                    <p class="sub">All required fields are mapped.</p>
+                @endif
+
+                <div class="row">
+                    <button class="btn primary" type="submit">Check rows</button>
+                    <a class="btn" href="{{ route('questions.import.show') }}">Choose another file</a>
+                </div>
+            </form>
+        @elseif ($step === 3)
+            @php($importable = $counts['new'] + $counts['update'])
+
+            <div>
+                <h3>Checked {{ $state['name'] }}</h3>
+                <p class="sub">
+                    Nothing has been saved yet. Rows with errors will be skipped, and questions that are not in the file are left as they are.
+                </p>
+            </div>
+
+            <div class="tiles">
+                @foreach ($filters as $key => $label)
+                    <a class="tile" href="{{ route('questions.import.check', ['show' => $key]) }}" @if ($show === $key) aria-current="true" @endif>
+                        <b>{{ $counts[$key] }}</b><span>{{ $label }}</span>
+                    </a>
+                @endforeach
+            </div>
+
+            @if ($leftOut || $ignoredColumns->isNotEmpty())
+                <p class="sub">
+                    @if ($leftOut)
+                        {{ $leftOut }} template, text and criteria {{ Str::plural('row', $leftOut) }} left out.
+                    @endif
+                    @if ($ignoredColumns->isNotEmpty())
+                        Not imported: {{ $ignoredColumns->implode(', ') }}.
+                    @endif
+                </p>
             @endif
 
+            <div class="tablewrap">
+                <table class="data">
+                    <thead>
+                        <tr>
+                            <th>Row</th>
+                            <th>ID</th>
+                            <th>Section</th>
+                            <th>Question</th>
+                            <th>Result</th>
+                            <th>Detail</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @forelse ($rows as $row)
+                            <tr>
+                                <td class="num">{{ $row['line'] }}</td>
+                                <td class="mono">{{ $row['code'] !== '' ? $row['code'] : '(blank)' }}</td>
+                                <td>{{ $row['section'] !== '' ? $row['section'] : '—' }}</td>
+                                <td class="q">
+                                    @if ($row['question'] !== '')
+                                        {{ $row['question'] }}
+                                    @else
+                                        <span class="sub">(empty)</span>
+                                    @endif
+                                </td>
+                                <td>
+                                    <span @class(['pill', 'good' => $row['status'] === 'new', 'teal' => $row['status'] === 'update', 'bad' => $row['status'] === 'error'])>
+                                        {{ ['new' => 'New', 'update' => 'Update', 'error' => 'Error'][$row['status']] }}
+                                    </span>
+                                </td>
+                                <td>
+                                    @if ($row['status'] === 'error')
+                                        {{ implode(' ', $row['messages']) }} This row will be skipped.
+                                    @elseif ($row['status'] === 'new')
+                                        New question.{{ $row['generatedCode'] ? " ID {$row['code']} will be assigned." : '' }}
+                                    @else
+                                        Updates the existing question{{ $row['retired'] ? ', which stays retired' : '' }}.
+                                    @endif
+                                </td>
+                            </tr>
+                        @empty
+                            <tr>
+                                <td colspan="6" class="empty">No rows match this filter.</td>
+                            </tr>
+                        @endforelse
+                    </tbody>
+                </table>
+            </div>
+
+            {{ $rows->links() }}
+
+            <form method="POST" action="{{ route('questions.import.save') }}" class="row">
+                @csrf
+                <button class="btn primary" type="submit" @disabled($importable === 0)>Import {{ $importable }} {{ Str::plural('row', $importable) }}</button>
+                <a class="btn" href="{{ route('questions.import.map') }}">Back to mapping</a>
+                @if ($counts['error'])
+                    <span class="sub">{{ $counts['error'] }} {{ Str::plural('row', $counts['error']) }} with errors will be skipped.</span>
+                @endif
+            </form>
+        @else
+            <div>
+                <h3>Import finished</h3>
+                <p class="sub">
+                    {{ $result['created'] }} new and {{ $result['updated'] }} updated from {{ $result['file'] }}.
+                    @if ($result['skippedCount'])
+                        {{ $result['skippedCount'] }} {{ Str::plural('row', $result['skippedCount']) }} skipped because of errors.
+                    @endif
+                </p>
+            </div>
+
+            @if ($result['skipped'])
+                <details class="note">
+                    <summary>{{ $result['skippedCount'] }} skipped {{ Str::plural('row', $result['skippedCount']) }}</summary>
+                    <ul class="scroll">
+                        @foreach ($result['skipped'] as $skipped)
+                            <li>Row {{ $skipped['line'] }}{{ $skipped['code'] !== '' ? ' (' . $skipped['code'] . ')' : '' }}: {{ implode(' ', $skipped['messages']) }}</li>
+                        @endforeach
+                        @if ($result['skippedCount'] > count($result['skipped']))
+                            <li>…and {{ $result['skippedCount'] - count($result['skipped']) }} more.</li>
+                        @endif
+                    </ul>
+                </details>
+            @endif
+
+            <div class="row">
+                <a class="btn primary" href="{{ route('questions.index') }}">See questions</a>
+                <a class="btn" href="{{ route('questions.import.show') }}">Import another file</a>
+            </div>
+        @endif
+    </section>
+
+    <section class="card">
+        <div class="spread">
+            <div>
+                <h2>Export</h2>
+                <p class="sub">Download the live question set, including retired questions, for review in Excel.</p>
+            </div>
+            @include('questions.export-links')
         </div>
-    </div>
+    </section>
 </x-app-layout>
