@@ -31,8 +31,7 @@ class QuestionRequest extends FormRequest
             // The subheading must sit under the chosen heading.
             'subheading_id'  => ['required', 'integer', Rule::exists('sub_headings_iaudit', 'subheading_id')
                 ->where('heading_id', (int) $this->input('heading_id'))],
-            'category'       => ['required', 'string', 'max:191'],
-            'question_text'  => ['required', 'string', 'min:8', 'max:2000'],
+        ] + self::contentRules() + [
             'answer_options' => ['required', Rule::in(array_keys(QuestionIaudit::ANSWER_OPTIONS))],
             'priority'       => ['required', Rule::in(array_keys(QuestionIaudit::PRIORITIES))],
         ];
@@ -42,6 +41,21 @@ class QuestionRequest extends FormRequest
         }
 
         return $rules;
+    }
+
+    /**
+     * The category and wording rules, shared with the CSV/Excel import
+     * (QuestionFileImport), so a row in a file is held to the same rules as
+     * the form.
+     *
+     * @return array<string, array<int, string>>
+     */
+    public static function contentRules(): array
+    {
+        return [
+            'category'      => ['required', 'string', 'max:191'],
+            'question_text' => ['required', 'string', 'min:8', 'max:2000'],
+        ];
     }
 
     /** @return array<string, string> */

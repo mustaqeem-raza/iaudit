@@ -10,9 +10,9 @@ return [
     /*
      * Weeks of the delivery plan that are finished. Raise this when a week is
      * signed off: the Overview page marks every capability up to this week
-     * as done.
+     * as Available.
      */
-    'weeks_done' => 1,
+    'weeks_done' => 2,
 
     /*
      * The seven capabilities from the proposal, in roadmap order, shown on the

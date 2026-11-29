@@ -15,9 +15,9 @@ use Illuminate\Support\Collection;
  *  - "legacy" rows (`template IS NULL`), seeded by the old 10-tab
  *    WorkbookImport, reachable only via
  *    departments_iaudit → templates_iaudit → questions_iaudit(reference_id).
- *  - "imported" rows (`template` set), written by the new
- *    QuestionDataSheetImport, which never populates `reference_id` and so
- *    is invisible to that old traversal.
+ *  - "imported" rows (`template` set), written by the question import
+ *    (QuestionFileImport) and the admin question form, which never populate
+ *    `reference_id` and so are invisible to that old traversal.
  *
  * Both branches now resolve to the *same* real `departments_iaudit.department_id`
  * (fixed by the 2026_09_06 migration + importer change — department_id used
@@ -94,7 +94,7 @@ class QuestionHierarchyService
     }
 
     /**
-     * Rows written by the new per-template importer. `department_id` is a
+     * Templated rows (the import and the question form). `department_id` is a
      * real departments_iaudit FK (see class docblock), resolved via the
      * `department` relation for the display name — the same table legacy
      * rows resolve their department name from, which is what lets the two

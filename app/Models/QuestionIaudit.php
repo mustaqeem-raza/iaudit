@@ -2,7 +2,6 @@
 
 namespace App\Models;
 
-use App\Imports\QuestionDataSheetImport;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Support\Collection;
@@ -27,7 +26,10 @@ class QuestionIaudit extends Model
         'critical' => 'Critical',
     ];
 
-    /** short_code prefix for questions added on the admin screen (NEW001, NEW002…). */
+    /** The template used when no question names one yet (the IPM audit report). */
+    public const DEFAULT_TEMPLATE = 'ARTEMPLATE';
+
+    /** short_code prefix for questions added on screen or by import without a code (NEW001, NEW002…). */
     public const SCREEN_CODE_PREFIX = 'NEW';
 
     protected $table = 'questions_iaudit';
@@ -91,14 +93,14 @@ class QuestionIaudit extends Model
     }
 
     /**
-     * Template codes in use, for the admin question form. Falls back to the
-     * importer's default when no imported question exists yet.
+     * Template codes in use, for the question form and the import. Falls back
+     * to DEFAULT_TEMPLATE when no templated question exists yet.
      */
     public static function templateCodes(): Collection
     {
         $codes = static::withTrashed()->whereNotNull('template')->distinct()->orderBy('template')->pluck('template');
 
-        return $codes->isEmpty() ? collect([QuestionDataSheetImport::DEFAULT_TEMPLATE]) : $codes;
+        return $codes->isEmpty() ? collect([self::DEFAULT_TEMPLATE]) : $codes;
     }
 
     public function criteria()
@@ -118,9 +120,9 @@ class QuestionIaudit extends Model
     }
 
     /**
-     * Excludes questions soft-retired by a later import — a question
-     * dropped from the workbook is set is_active=false when submitted
-     * answers still point at it (see QuestionDataSheetImport).
+     * Excludes retired questions (is_active = false). A question is retired
+     * on the Questions page; an answered question can only be retired, never
+     * deleted, so past audits keep it.
      */
     public function scopeActive($query)
     {

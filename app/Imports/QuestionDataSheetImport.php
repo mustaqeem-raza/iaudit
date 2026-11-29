@@ -14,6 +14,13 @@ use Maatwebsite\Excel\Concerns\ToCollection;
 use Maatwebsite\Excel\Concerns\WithHeadingRow;
 
 /**
+ * SWITCHED OFF since Week 2 (decision of 2026-11-29): nothing in the admin
+ * panel reaches this class. Uploads go through QuestionFileImport, which only
+ * adds and updates. It is kept so the full workbook import can be brought
+ * back if the client asks; docs/database-management-progress.md says how.
+ * Unlike QuestionFileImport, it retires or hides every question of the
+ * template that isn't in the sheet.
+ *
  * Imports the single flat `Data` sheet of IPM_Schema_Update.xlsx.
  *
  * One row can produce writes to up to three tables depending on its
@@ -41,7 +48,7 @@ use Maatwebsite\Excel\Concerns\WithHeadingRow;
 class QuestionDataSheetImport implements ToCollection, WithHeadingRow
 {
     /** Fallback template identifier if the Data sheet's `Template` row is ever missing. */
-    public const DEFAULT_TEMPLATE = 'ARTEMPLATE';
+    public const DEFAULT_TEMPLATE = QuestionIaudit::DEFAULT_TEMPLATE;
 
     /** @var string captured from the sheet's one `template`-type row (or the fallback above) */
     public string $templateName = self::DEFAULT_TEMPLATE;

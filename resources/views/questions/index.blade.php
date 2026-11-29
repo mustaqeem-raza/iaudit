@@ -5,12 +5,11 @@
                 <h2>Audit questions</h2>
                 <p class="sub">{{ $totalCount }} questions, {{ $activeCount }} active</p>
             </div>
-            <a class="btn primary" href="{{ route('questions.create') }}">Add question</a>
+            <div class="row">
+                <a class="btn" href="{{ route('questions.export', 'csv') }}">Export CSV</a>
+                <a class="btn primary" href="{{ route('questions.create') }}">Add question</a>
+            </div>
         </div>
-
-        <p class="note">
-            Uploading the question workbook replaces changes made here until version control arrives in Week 3.
-        </p>
 
         {{-- Filters are a plain GET form, so they stay in the URL and in the page links. --}}
         <form method="GET" action="{{ route('questions.index') }}" class="row">
@@ -57,8 +56,11 @@
                             <td class="mono">{{ $question->displayCode() }}</td>
                             <td>{{ $question->department?->name ?? '—' }}</td>
                             <td class="q">
-                                {{ $question->question_text }}<br>
-                                <span class="sub">{{ $question->heading?->name }} › {{ $question->subHeading?->name }}</span>
+                                {{ $question->question_text }}
+                                {{-- A question imported from a file has no heading until one is set on its edit page. --}}
+                                @if ($question->heading)
+                                    <br><span class="sub">{{ $question->heading->name }} › {{ $question->subHeading?->name }}</span>
+                                @endif
                             </td>
                             <td>{{ $answerOptions[$question->answer_options] ?? $question->answer_options }}</td>
                             <td>

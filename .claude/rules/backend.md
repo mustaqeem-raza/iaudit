@@ -48,7 +48,7 @@ These add backend specifics to the principles in `CLAUDE.md`. They describe what
 
 ## Admin responses
 
-- The admin panel has no JSON endpoints. An action is a form post that ends in `back()->with('success', …)` or `back()->with('error', …)`. A structured result goes in its own flash key (`importSummary`). Breeze code uses `status`.
+- The admin panel has no JSON endpoints. An action is a form post that ends in `back()->with('success', …)` or `back()->with('error', …)`. A structured result goes in its own flash key (`importResult`). Breeze code uses `status`.
 - If a task needs a JSON endpoint for the panel, use the API shapes above.
 
 ## Queries
@@ -83,18 +83,20 @@ These add backend specifics to the principles in `CLAUDE.md`. They describe what
 ## Files and PDF
 
 - Audit uploads use `$file->store("audits/{$audit->id}", 'public')`, with `path`, `url`, `original_name`, `size` and `mime` saved in the `files` JSON column.
-- Imported workbooks are archived on the `local` disk under `question-imports/`.
+- Uploaded import files are archived on the `local` disk under `question-imports/`.
 - `renderPdf()` reads its settings from `config/services.php` (`pdfshift.key`, `browsershot.*`) and runs inside the request with a 120-second timeout.
 - `barryvdh/laravel-dompdf` is installed and unused. Don't build on it.
 
 ## Excel imports
 
-- Admin upload: `ExcelImportController` → `QuestionWorkbookImport` → `QuestionDataSheetImport` (`ToCollection`, `WithHeadingRow`).
-  - It finds the sheet by a marker row, not by tab name.
-  - It upserts by `[template, short_code]` so each `question_id` stays stable.
-  - One row can write several tables. That is by design.
-  - Rows dropped from the sheet are deleted (hidden) or, when answered, retired in `retireOrRemoveStaleTemplateData()`. A hidden question that is back in the sheet is restored. Until Week 3 the workbook overwrites on-screen question changes.
+- Admin import (Week 2): `ExcelImportController` runs `App\Imports\QuestionFileImport` in steps (upload, map, check, save) for any CSV or Excel file.
+  - It reads one sheet with `Excel::toArray`, picked by position: the workbook's marker-row sheet, otherwise the first sheet.
+  - The session holds the stored file's path and the mapping, never the rows. Each step reads the file again.
+  - It matches `[template, short_code]` so each `question_id` stays stable. It only adds and updates: nothing is retired, hidden or deleted, and a row with an error changes nothing.
+  - Its fields are exactly the prototype's (Question ID, Section, Question, Answer options, Priority). It writes those to `questions_iaudit` and nothing else; a new question has no heading, subheading or category until edited. Add a column only when the client asks.
+  - The export (`App\Exports\QuestionExport`) writes the prototype's columns; each heading is a synonym of an import field, so an export imports back unchanged.
   - Read the class docblocks before changing it.
+- Switched off: `QuestionWorkbookImport` → `QuestionDataSheetImport`, the full workbook import used until Week 2 (it also retired or hid questions missing from the sheet). Kept in case the client wants it back; nothing calls it. `docs/database-management-progress.md` (Week 2) says how to reconnect it.
 - Seeders: `WorkbookImport` and the per-sheet `ToModel` importers. No controller calls them.
 - Heading keys are slugged (`config/excel.php`), so the `Short_Code` column arrives as `short_code`.
 

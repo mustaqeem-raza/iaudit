@@ -46,7 +46,7 @@ Don't write Blade components with props or slots (`resources/views/components` i
 
 - The sidebar is `layouts/navigation.blade.php`. To add a section, add one line to `$sections` at the top and one `<symbol id="icon-…">` to the icon list under it. A `['heading' => '…']` line prints a group title (`.nav-group`), as for "Database management". Under 900px wide the CSS turns the sidebar into a scrolling row; there is no hamburger menu.
 - A section that isn't built yet points its route at `coming-soon.blade.php` with `Route::view(...)`, taking its text from `coming_soon` in `config/database-management.php`. When the real screen lands, point the route at its controller and remove the config entry, then update `docs/database-management-progress.md`.
-- The Overview page (`overview.blade.php`) follows the prototype's first screen. Its capability list and `weeks_done` come from `config/database-management.php`; raise `weeks_done` when a week is signed off.
+- The Overview page (`overview.blade.php`) is for admin users: live numbers, links, and the feature list (Available or Coming soon). The prototype's Option A/B, comparison and diagram sections were removed on request. Its feature list and `weeks_done` come from `config/database-management.php`; raise `weeks_done` when a week is signed off.
 
 ## CSS classes (from `admin.css`)
 
@@ -56,7 +56,8 @@ Don't write Blade components with props or slots (`resources/views/components` i
 - Badges: `.pill`, plus `.good`, `.warn`, `.bad`, `.teal`, `.lav`. Use `@class([...])` when the variant depends on data.
 - Messages: `.flash.good`, `.flash.bad`, `.note` (warning box).
 - Tables: `.tablewrap > table.data`, `td.q` for long text, `tr.retired`, `td.empty` for the empty-state row, `.acts` for row buttons (kept on one line; forms inside it are laid out inline).
-- Overview: `.hero`, `.lead`, `.try` with a `<dl class="stats">`, `.grid2`, `.opt` / `.opt.rec`, `.trade`, `table.cmp`, and the `.arch` diagram (`.cols`, `.tier`, `.tier.dash`, `.arrow`).
+- Overview: `.hero`, `.lead`, `.try` with a `<dl class="stats">` (the live numbers), and `ul.features` (each feature with its status pill and link).
+- Import: `<ol class="steps">` of `li.step` (`.on` with `aria-current="step"`, `.done`); `.drop` (the start box); `.tiles` of `a.tile` filter links (`aria-current="true"` on the one shown).
 - Paging: `{{ $paginator->links() }}` renders `resources/views/pagination.blade.php` ("Showing 1 to 15 of 80" and the page numbers; set in `AppServiceProvider`). Pages don't write their own count line.
 - Colours, fonts and corner radii are CSS variables at the top of `admin.css` (one dark-mode block follows the system setting). Use a variable, never a raw value, in new rules. Add a class to `admin.css` rather than an inline `style`. The file starts with a contents list; put new rules in the matching section.
 

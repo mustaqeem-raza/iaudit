@@ -5,6 +5,8 @@ namespace App\Imports;
 use Maatwebsite\Excel\Concerns\WithMultipleSheets;
 
 /**
+ * SWITCHED OFF since Week 2, with QuestionDataSheetImport (see its docblock).
+ *
  * Thin sheet-selection wrapper around QuestionDataSheetImport.
  *
  * The workbook's tabs can be named anything — the target sheet is identified

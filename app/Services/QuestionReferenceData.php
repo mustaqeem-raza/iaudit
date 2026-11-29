@@ -13,8 +13,8 @@ use App\Models\SubHeadingIaudit;
  * category) to ids, creating a row when the name is new, and hands out new
  * question ids.
  *
- * Shared by the workbook import (QuestionDataSheetImport) and the admin
- * question form, so both resolve names and assign ids the same way.
+ * Shared by the CSV/Excel import (QuestionFileImport) and the admin question
+ * form, so both resolve names and assign ids, codes and places the same way.
  *
  * These tables use hand-assigned keys. max()+1 is read once per instance and
  * then incremented in PHP, so an import run does not query once per row and
@@ -29,6 +29,12 @@ class QuestionReferenceData
     private ?int $nextHeadingId = null;
     private ?int $nextSubheadingId = null;
     private ?int $nextCategoryId = null;
+
+    /** @var array<string,int> template => last NEW### number handed out */
+    private array $screenCodeNumbers = [];
+
+    /** @var array<string,int> template => last ordinal handed out */
+    private array $ordinals = [];
 
     /** @var array<string,int> name => id caches, filled lazily */
     private array $departmentIds = [];
@@ -45,6 +51,43 @@ class QuestionReferenceData
         $this->nextQuestionId ??= (int) (QuestionIaudit::withTrashed()->max('question_id') ?? 0);
 
         return ++$this->nextQuestionId;
+    }
+
+    /**
+     * The next on-screen code in a template: NEW001, NEW002… Counts deleted
+     * questions too, so a code is never handed out twice. $taken lists codes
+     * already claimed elsewhere, such as codes written in an import file, so
+     * a generated code never collides with one of them.
+     *
+     * @param string[] $taken
+     */
+    public function nextScreenCode(string $template, array $taken = []): string
+    {
+        $prefix = QuestionIaudit::SCREEN_CODE_PREFIX;
+
+        $this->screenCodeNumbers[$template] ??= (int) QuestionIaudit::withTrashed()
+            ->where('template', $template)
+            ->where('short_code', 'like', $prefix . '%')
+            ->pluck('short_code')
+            ->map(fn (string $code) => preg_match('/^' . preg_quote($prefix, '/') . '(\d+)$/', $code, $match) ? (int) $match[1] : 0)
+            ->max();
+
+        do {
+            $code = $prefix . str_pad((string) ++$this->screenCodeNumbers[$template], 3, '0', STR_PAD_LEFT);
+        } while (in_array($code, $taken, true));
+
+        return $code;
+    }
+
+    /**
+     * The next place at the end of a template's order. Counts deleted
+     * questions too, so a deleted question's place is not reused.
+     */
+    public function nextOrdinal(string $template): int
+    {
+        $this->ordinals[$template] ??= (int) QuestionIaudit::withTrashed()->where('template', $template)->max('ordinal');
+
+        return ++$this->ordinals[$template];
     }
 
     /**

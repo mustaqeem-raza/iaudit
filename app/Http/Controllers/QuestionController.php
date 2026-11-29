@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Exports\QuestionExport;
 use App\Http\Requests\QuestionRequest;
 use App\Models\CategoryIaudit;
 use App\Models\DepartmentIaudit;
@@ -13,6 +14,8 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\View\View;
+use Maatwebsite\Excel\Facades\Excel;
+use Symfony\Component\HttpFoundation\BinaryFileResponse;
 use Throwable;
 
 /**
@@ -22,8 +25,8 @@ use Throwable;
  * Each action is a plain form post that redirects with a flash message.
  * - Delete hides the row (QuestionIaudit uses SoftDeletes) and is refused
  *   for a question that has answers: retire it instead.
- * - Until Week 3 the workbook import stays the master copy and can overwrite
- *   what is changed here; the list page says so.
+ * - Export (Week 2) downloads the question set as CSV or Excel; the import
+ *   only adds and updates, so it never undoes a retire or delete made here.
  */
 class QuestionController extends Controller
 {
@@ -83,10 +86,9 @@ class QuestionController extends Controller
                 return QuestionIaudit::create($this->editableFields($request, $references) + [
                     'question_id' => $references->nextQuestionId(),
                     'template'    => $template,
-                    'short_code'  => $this->nextScreenCode($template),
+                    'short_code'  => $references->nextScreenCode($template),
                     'row_type'    => 'question',
-                    // Last in the template's order; withTrashed so a deleted question's place is not reused.
-                    'ordinal'     => (int) QuestionIaudit::withTrashed()->where('template', $template)->max('ordinal') + 1,
+                    'ordinal'     => $references->nextOrdinal($template),
                     'is_active'   => true,
                 ]);
             });
@@ -134,6 +136,20 @@ class QuestionController extends Controller
     public function reactivate(int $id): RedirectResponse
     {
         return $this->setActive($id, true);
+    }
+
+    /**
+     * Downloads the live question set (active and retired; hidden questions
+     * are left out) in a format from QuestionExport::FORMATS. The columns are
+     * the import's field labels, so the file can be edited and imported back.
+     */
+    public function export(string $format): BinaryFileResponse
+    {
+        return Excel::download(
+            new QuestionExport(),
+            'iaudit-questions-' . now()->format('Y-m-d') . '.' . $format,
+            QuestionExport::WRITER_TYPES[$format]
+        );
     }
 
     /**
@@ -189,23 +205,5 @@ class QuestionController extends Controller
         $question->update(['is_active' => $active]);
 
         return back()->with('success', "Question {$question->displayCode()} " . ($active ? 'reactivated.' : 'retired.'));
-    }
-
-    /**
-     * The next on-screen code in a template: NEW001, NEW002… Counts deleted
-     * questions too, so a code is never handed out twice.
-     */
-    private function nextScreenCode(string $template): string
-    {
-        $prefix = QuestionIaudit::SCREEN_CODE_PREFIX;
-
-        $highest = QuestionIaudit::withTrashed()
-            ->where('template', $template)
-            ->where('short_code', 'like', $prefix . '%')
-            ->pluck('short_code')
-            ->map(fn (string $code) => preg_match('/^' . preg_quote($prefix, '/') . '(\d+)$/', $code, $match) ? (int) $match[1] : 0)
-            ->max() ?? 0;
-
-        return $prefix . str_pad((string) ($highest + 1), 3, '0', STR_PAD_LEFT);
     }
 }

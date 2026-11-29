@@ -21,14 +21,15 @@ class OverviewController extends Controller
 
         return view('overview', [
             'stats' => [
-                'Questions'            => $total,
-                'Active'               => $active,
-                'Retired'              => $total - $active,
-                'Added on screen'      => QuestionIaudit::questionRows()
+                'Questions'       => $total,
+                'Active'          => $active,
+                'Retired'         => $total - $active,
+                // Added on screen, or imported without a code: both get NEW### codes.
+                'With a NEW code' => QuestionIaudit::questionRows()
                     ->where('short_code', 'like', QuestionIaudit::SCREEN_CODE_PREFIX . '%')
                     ->count(),
-                'Templates'            => QuestionIaudit::templateCodes()->implode(', '),
-                'Last workbook import' => $lastImport ? Carbon::parse($lastImport)->format('d M Y, H:i') : 'Never',
+                'Templates'       => QuestionIaudit::templateCodes()->implode(', '),
+                'Last import'     => $lastImport ? Carbon::parse($lastImport)->format('d M Y, H:i') : 'Never',
             ],
             'capabilities' => config('database-management.capabilities'),
             'weeksDone'    => config('database-management.weeks_done'),

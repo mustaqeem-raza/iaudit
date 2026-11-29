@@ -7,7 +7,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 iAudit is a Laravel 12 (PHP ^8.2) system for shipboard IPM (Integrated Pest Management) inspections. It has two consumers:
 
 - **Mobile app**: a Sanctum bearer-token JSON API (`routes/api.php` → `ApiController`). The app fetches question and location trees and submits completed audits.
-- **Admin panel**: Breeze session auth with Blade views (`routes/web.php`). Admins list audits, view and download PDF reports, and upload the question-bank workbook.
+- **Admin panel**: Breeze session auth with Blade views (`routes/web.php`). Admins list audits, view and download PDF reports, and manage, import and export the question bank.
 
 Area rules load on their own when a matching file is read or edited. When planning work in an area before opening any file there, read its rule file first:
 
@@ -59,7 +59,7 @@ php artisan storage:link                         # uploaded audit files 404 with
 | | Legacy rows | Imported rows |
 |---|---|---|
 | Marker | `template IS NULL` | `template` set |
-| Written by | `ExcelSeeder` → `WorkbookImport` | Admin upload: `ExcelImportController` → `QuestionDataSheetImport` |
+| Written by | `ExcelSeeder` → `WorkbookImport` | Admin import (`ExcelImportController` → `QuestionFileImport`) and the question form. `QuestionDataSheetImport` (the old full workbook import) is kept but switched off. |
 | Reached via | `departments_iaudit` → `templates_iaudit` → `questions_iaudit.reference_id` | `questions_iaudit.department_id` |
 | Natural key | none | `[template, short_code]` (unique) |
 
@@ -95,7 +95,7 @@ These apply to every change, in every area.
 
 ## Conventions
 
-- **Style follows the file.** Older code (most of `ApiController`, most models) is untyped with short comments. Newer code (`QuestionHierarchyService`, `QuestionDataSheetImport`, `ExcelImportController`) has typed signatures and docblocks that explain why. Match the file you edit; write new files in the newer style.
+- **Style follows the file.** Older code (most of `ApiController`, most models) is untyped with short comments. Newer code (`QuestionHierarchyService`, `QuestionFileImport`, `ExcelImportController`) has typed signatures and docblocks that explain why. Match the file you edit; write new files in the newer style.
 - **Don't reformat.** The code uses 4 spaces, PSR-12 braces and `=>` aligned in arrays. Pint's default preset undoes that alignment in most of `app/`, so never run Pint across the repo or over a whole existing file.
 - **Comments say why**: a decision, a constraint, a gotcha. Not what the code already says.
 - **No hardcoded config or data.** Table names, template identifiers, thresholds, URLs and limits come from constants, `config/` or the database. Call `env()` only inside `config/`.

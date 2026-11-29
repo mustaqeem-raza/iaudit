@@ -1,5 +1,6 @@
 <?php
 
+use App\Exports\QuestionExport;
 use App\Http\Controllers\AuditReportController;
 use App\Http\Controllers\ExcelImportController;
 use App\Http\Controllers\OverviewController;
@@ -29,9 +30,17 @@ Route::middleware(['auth', 'verified'])->group(function () {
 
     Route::get('/dashboard', [AuditReportController::class, 'index'])->name('dashboard');
 
-    // Admin: import the question bank workbook (Week 1 of the IPM schema update)
+    // Database management, Week 2: import a CSV or Excel file in steps (upload,
+    // map, check, save), and export the question set as CSV or Excel.
     Route::get('/questions/import', [ExcelImportController::class, 'showImportForm'])->name('questions.import.show');
     Route::post('/questions/import', [ExcelImportController::class, 'import'])->name('questions.import.store');
+    Route::get('/questions/import/map', [ExcelImportController::class, 'showMapping'])->name('questions.import.map');
+    Route::post('/questions/import/map', [ExcelImportController::class, 'storeMapping'])->name('questions.import.map.store');
+    Route::get('/questions/import/check', [ExcelImportController::class, 'showCheck'])->name('questions.import.check');
+    Route::post('/questions/import/save', [ExcelImportController::class, 'save'])->name('questions.import.save');
+    Route::get('/questions/export/{format}', [QuestionController::class, 'export'])
+        ->whereIn('format', array_keys(QuestionExport::FORMATS))
+        ->name('questions.export');
 
     // Database management, Week 1: the question bank. {id} is digits only,
     // so it can never capture /questions/import.
