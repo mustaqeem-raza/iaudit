@@ -6,8 +6,10 @@ use App\Http\Requests\QuestionRequest;
 use App\Models\DepartmentIaudit;
 use App\Models\QuestionIaudit;
 use App\Services\QuestionReferenceData;
+use App\Services\QuestionVersionService;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\Validator;
+use Illuminate\Support\Str;
 use Maatwebsite\Excel\Concerns\WithCalculatedFormulas;
 use Maatwebsite\Excel\Concerns\WithMultipleSheets;
 use Maatwebsite\Excel\Excel;
@@ -15,27 +17,29 @@ use Maatwebsite\Excel\Facades\Excel as ExcelFacade;
 
 /**
  * Imports questions from a CSV or Excel file whose columns the admin has
- * mapped to question fields (Week 2 of the database management module).
- * ExcelImportController runs it in four steps: upload, map, check, save.
+ * mapped to question fields (Weeks 2 and 3 of the database management
+ * module). ExcelImportController runs it in four steps: upload, map, dry run,
+ * commit.
  *
  * The fields are exactly the prototype's (IMP_FIELDS): Question ID, Section,
  * Question, Answer options and Priority (critical). Other columns are added
  * only when the client asks for them.
  *
- * It only adds and updates. Nothing is ever retired, hidden or deleted:
- * questions missing from the file, and questions whose row has an error, are
- * left exactly as they are. (The full workbook import, QuestionDataSheetImport,
- * removed every question of the template that wasn't in the file; it is kept
- * in the code but switched off.) Week 3 adds an explicit "retire missing"
- * choice behind a preview.
+ * The dry run (check()) compares every row with the live question and writes
+ * nothing. The commit (save()) runs inside QuestionVersionService::record(),
+ * so every import is a version that can be restored. It adds and updates;
+ * questions missing from the file are kept, unless the admin chose "Replace",
+ * which retires them. Nothing is ever deleted, and a row with an error changes
+ * nothing. (The full workbook import, QuestionDataSheetImport, is kept in the
+ * code but switched off.)
  *
  * Rows are matched to questions by [template, short_code], the natural key of
- * templated questions; the Question ID column holds the short code. A blank
- * ID creates a new question with the next NEW### code; an unknown ID creates
- * one with that code. A new question has no heading, subheading or category
- * until they are set on the Questions page. The section must already exist,
- * as on the question form. If no column is mapped to Priority, questions keep
- * their current priority.
+ * templated questions, ignoring case as the table's unique index does; the
+ * Question ID column holds the short code. A blank ID creates a new question
+ * with the next NEW### code; an unknown ID creates one with that code. A new
+ * question has no heading, subheading or category until they are set on the
+ * Questions page. The section must already exist, as on the question form. If
+ * no column is mapped to Priority, questions keep their current priority.
  *
  * The question workbook is read like any other file: its own columns are
  * matched by WORKBOOK_COLUMNS, and its template, text and criteria rows are
@@ -43,6 +47,9 @@ use Maatwebsite\Excel\Facades\Excel as ExcelFacade;
  */
 class QuestionFileImport
 {
+    /** A dry run row's possible results, in the order the tiles show them. */
+    public const STATUSES = ['new', 'changed', 'conflict', 'error', 'missing', 'unchanged'];
+
     /**
      * The fields a column can be mapped to: the prototype's IMP_FIELDS, with
      * its labels, required flags and synonyms. Synonyms are matched against
@@ -94,12 +101,13 @@ class QuestionFileImport
     /** @var ?array<string, int> lower-cased section name => department_id, loaded once per run */
     private ?array $departments = null;
 
-    /** @var array<string, QuestionIaudit> "template|code" => question, deleted ones included */
+    /** @var array<string, QuestionIaudit> "template|lower-cased code" => question, deleted ones included */
     private array $existing = [];
 
     /** One instance per run, so ids, codes and places are handed out once. */
     public function __construct(
         private QuestionReferenceData $references = new QuestionReferenceData(),
+        private QuestionVersionService $versions = new QuestionVersionService(),
     ) {
     }
 
@@ -276,18 +284,35 @@ class QuestionFileImport
     }
 
     /**
-     * Checks every data row against the mapping. Writes nothing.
+     * The dry run: checks every data row against the mapping and compares it
+     * with the live question. Writes nothing.
      *
-     * Each row comes back with a status (new, update or error), the messages
-     * for an error, and the resolved values save() writes.
+     * Each file row comes back with a status:
+     * - error: skipped; its messages say why.
+     * - new: creates a question.
+     * - changed: edits an existing question; changes lists each field, live → file.
+     * - conflict: a field the file edits was changed in the panel too, since the
+     *   version the file was exported from. The admin chooses which to keep.
+     * - unchanged: nothing to write.
+     * Then come the missing rows: active questions of the template that no file
+     * row names (rows with errors count as naming theirs). Only "Replace"
+     * retires them, except those added after the base version.
+     *
+     * $base is the bank at the version the file was exported from
+     * (QuestionVersionService::stateAtNumber()). With it, a field counts as
+     * edited only where the file differs from that version: a value the admin
+     * didn't touch never undoes a newer change made in the panel (keptNewer
+     * lists those fields). Without it, every difference from the live question
+     * counts as an edit, and nothing can be flagged as a conflict.
      *
      * @param array<int, array<int, mixed>> $dataRows line => cells, from dataRows()
      * @param array<int, string> $columns column index => field key
      * @param string $template the template every row goes into
      * @param ?int $rowTypeColumn the workbook's Criteria column, if the file is the workbook
+     * @param ?array<int, array> $base question_id => state at the base version; null when unknown
      * @return array{rows: array<int, array>, counts: array<string, int>}
      */
-    public function check(array $dataRows, array $columns, string $template, ?int $rowTypeColumn = null): array
+    public function check(array $dataRows, array $columns, string $template, ?int $rowTypeColumn = null, ?array $base = null): array
     {
         $this->loadLookups();
 
@@ -300,78 +325,92 @@ class QuestionFileImport
         $seen = [];
         $results = [];
         foreach ($dataRows as $line => $cells) {
-            $results[] = $this->checkRow($line, $cells, $fieldColumns, $template, $fileCodes, $seen, $rowTypeColumn);
+            $results[] = $this->checkRow($line, $cells, $fieldColumns, $template, $fileCodes, $seen, $rowTypeColumn, $base);
         }
+
+        array_push($results, ...$this->missingRows($template, $seen, $base));
 
         $counts = collect($results)->countBy('status');
 
         return [
             'rows'   => $results,
-            'counts' => [
-                'new'    => $counts->get('new', 0),
-                'update' => $counts->get('update', 0),
-                'error'  => $counts->get('error', 0),
-            ],
+            'counts' => collect(self::STATUSES)->mapWithKeys(fn ($status) => [$status => $counts->get($status, 0)])->all(),
         ];
     }
 
     /**
-     * Writes every checked row that has no error. The caller wraps this in a
-     * transaction. Questions are written row by row, as the form does; the
-     * questions to update are loaded in one query.
+     * Commits a dry run. Run it inside QuestionVersionService::record(), which
+     * makes it one transaction and one version. It writes new rows, changed
+     * rows, the conflict rows set to "Use file" (the others keep the current
+     * value) and, in "replace" mode, retires the missing questions that existed
+     * at the base version. Unchanged rows and rows with errors are not touched.
+     * Questions are written row by row, as the form does; the questions to
+     * update are loaded in one query, and the retirements are one update.
      *
      * @param array{rows: array<int, array>} $checked from check()
-     * @return array{created: int, updated: int}
+     * @param string $mode "merge" keeps missing questions, "replace" retires them
+     * @param int[] $useFile lines of the conflict rows to take from the file
+     * @return array{created: int, updated: int, retired: int, conflictsKept: int}
      */
-    public function save(array $checked): array
+    public function save(array $checked, string $mode, array $useFile): array
     {
-        $valid = collect($checked['rows'])->where('status', '!=', 'error');
-        $existing = QuestionIaudit::whereIn('question_id', $valid->where('status', 'update')->pluck('values.question_id'))
+        $rows = collect($checked['rows']);
+        $conflicts = $rows->where('status', 'conflict');
+        $useFileRows = $conflicts->filter(fn ($row) => in_array($row['line'], $useFile, true));
+        $updates = $rows->where('status', 'changed')->merge($useFileRows);
+
+        $existing = QuestionIaudit::whereIn('question_id', $updates->pluck('values.question_id'))
             ->get()
             ->keyBy('question_id');
 
         $now = now();
-        $created = 0;
-        $updated = 0;
 
-        foreach ($valid as $row) {
-            $values = $row['values'];
-
-            // Priority is null when no column is mapped to it: the current value stays.
-            $fields = array_filter(['priority' => $values['priority']], fn ($value) => $value !== null) + [
-                'department_id'  => $values['department_id'],
-                'question_text'  => $values['question_text'],
-                'answer_options' => $values['answer_options'],
-                'imported_at'    => $now,
-            ];
-
-            if ($row['status'] === 'update') {
-                $existing[$values['question_id']]->fill($fields)->save();
-                $updated++;
-            } else {
-                // Heading, subheading and category are not in the file: they are set on the Questions page.
-                QuestionIaudit::create($fields + [
-                    'question_id' => $this->references->nextQuestionId(),
-                    'template'    => $values['template'],
-                    'short_code'  => $values['code'],
-                    'row_type'    => 'question',
-                    'ordinal'     => $this->references->nextOrdinal($values['template']),
-                    'is_active'   => true,
-                    'priority'    => array_key_first(QuestionIaudit::PRIORITIES),
-                ]);
-                $created++;
-            }
+        // Only the fields the file edits; everything else stays as it is.
+        foreach ($updates as $row) {
+            $existing[$row['values']['question_id']]->fill($row['values']['fields'] + ['imported_at' => $now])->save();
         }
 
-        return ['created' => $created, 'updated' => $updated];
+        $created = 0;
+        foreach ($rows->where('status', 'new') as $row) {
+            $values = $row['values'];
+
+            // Heading, subheading and category are not in the file: they are set on the Questions page.
+            // Priority is null when no column is mapped to it: a new question is Standard.
+            QuestionIaudit::create(array_filter($values['fields'], fn ($value) => $value !== null) + [
+                'imported_at' => $now,
+                'question_id' => $this->references->nextQuestionId(),
+                'template'    => $values['template'],
+                'short_code'  => $values['code'],
+                'row_type'    => 'question',
+                'ordinal'     => $this->references->nextOrdinal($values['template']),
+                'is_active'   => true,
+                'priority'    => array_key_first(QuestionIaudit::PRIORITIES),
+            ]);
+            $created++;
+        }
+
+        $retire = $mode === 'replace'
+            ? $rows->where('status', 'missing')->where('addedSinceBase', false)->pluck('values.question_id')->all()
+            : [];
+        if ($retire !== []) {
+            QuestionIaudit::whereIn('question_id', $retire)->update(['is_active' => false]);
+        }
+
+        return [
+            'created'       => $created,
+            'updated'       => $updates->count(),
+            'retired'       => count($retire),
+            'conflictsKept' => $conflicts->count() - $useFileRows->count(),
+        ];
     }
 
     /**
      * @param array<string, int> $fieldColumns field key => column index
      * @param string[] $fileCodes
-     * @param array<string, true> $seen IDs met so far in the file
+     * @param array<string, true> $seen lower-cased IDs met so far in the file
+     * @param ?array<int, array> $base the bank at the file's version, see check()
      */
-    private function checkRow(int $line, array $cells, array $fieldColumns, string $template, array $fileCodes, array &$seen, ?int $rowTypeColumn): array
+    private function checkRow(int $line, array $cells, array $fieldColumns, string $template, array $fileCodes, array &$seen, ?int $rowTypeColumn, ?array $base): array
     {
         // null: the field isn't mapped. '': the cell is blank.
         $value = fn (string $field) => isset($fieldColumns[$field]) ? self::text($cells[$fieldColumns[$field]] ?? null) : null;
@@ -390,12 +429,14 @@ class QuestionFileImport
         } elseif (mb_strlen($code) > 191) {
             $errors[] = 'ID is longer than 191 characters.';
         } elseif ($code !== '') {
-            if (isset($seen[$code])) {
+            // Matched ignoring case, as the (template, short_code) unique index does.
+            $key = mb_strtolower($code);
+            if (isset($seen[$key])) {
                 $errors[] = "Duplicate ID {$code} in this file.";
             }
-            $seen[$code] = true;
+            $seen[$key] = true;
 
-            $question = $this->existing["{$template}|{$code}"] ?? null;
+            $question = $this->existing["{$template}|{$key}"] ?? null;
             if ($question?->trashed()) {
                 $errors[] = "ID {$code} belongs to a deleted question.";
             }
@@ -429,30 +470,145 @@ class QuestionFileImport
         $isNew = $question === null;
         $generatedCode = $isNew && $code === '' && $errors === [];
 
-        // Resolved once here, so the ID shown on the Check rows step is the one save() writes.
+        // Resolved once here, so the ID shown on the Dry run step is the one save() writes.
         if ($generatedCode) {
             $code = $this->references->nextScreenCode($template, $fileCodes);
         }
 
+        // The file's values as the version history stores them. Priority is
+        // null when no column is mapped to it: the current value stays.
+        $fileValues = [
+            'department_id'  => $departmentId === null ? null : (int) $departmentId,
+            'question_text'  => QuestionVersionService::normalizeText($questionText),
+            'answer_options' => $answerOptions,
+            'priority'       => $priority,
+        ];
+
+        $comparison = $errors === [] && ! $isNew
+            ? $this->compare($question, $fileValues, $base)
+            : ['status' => $errors !== [] ? 'error' : 'new', 'fields' => $fileValues, 'changes' => [], 'keptNewer' => []];
+
         return [
-            'line'          => $line,
-            'code'          => $code,
-            'generatedCode' => $generatedCode,
-            'section'       => $sectionName,
-            'question'      => $questionText,
-            'status'        => $errors !== [] ? 'error' : ($isNew ? 'new' : 'update'),
-            'retired'       => $question !== null && ! $question->is_active,
-            'messages'      => $errors,
-            'values'        => [
-                'question_id'    => $question?->question_id,
-                'template'       => $template,
-                'code'           => $code,
-                'department_id'  => $departmentId,
-                'question_text'  => $questionText,
-                'answer_options' => $answerOptions,
-                'priority'       => $priority,
+            'line'           => $line,
+            'code'           => $question?->short_code ?? $code,
+            'generatedCode'  => $generatedCode,
+            'section'        => $sectionName,
+            'question'       => $questionText,
+            'status'         => $comparison['status'],
+            'retired'        => $question !== null && ! $question->is_active,
+            'addedSinceBase' => false,
+            'messages'       => $errors,
+            'changes'        => $comparison['changes'],
+            'keptNewer'      => $comparison['keptNewer'],
+            'values'         => [
+                'question_id' => $question === null ? null : (int) $question->question_id,
+                'template'    => $template,
+                'code'        => $code,
+                'fields'      => $comparison['fields'],
             ],
         ];
+    }
+
+    /**
+     * Compares a valid row with its live question, and with the question at
+     * the base version when that is known (see check()). The row's fields are
+     * the ones the file edits whose value differs from the live one.
+     *
+     * @param array<string, mixed> $file the row's values, as in the version history
+     * @param ?array<int, array> $base
+     * @return array{status: string, fields: array<string, mixed>, changes: array, keptNewer: string[]}
+     */
+    private function compare(QuestionIaudit $question, array $file, ?array $base): array
+    {
+        $live = $this->versions->stateOf($question);
+        $atBase = $base === null ? null : ($base[(int) $question->question_id] ?? null);
+
+        $fields = [];
+        $changes = [];
+        $keptNewer = [];
+        $conflict = false;
+
+        foreach ($file as $field => $value) {
+            if ($value === null) {
+                continue;
+            }
+
+            // Unknown base: every difference is an edit. A question added after
+            // the base wasn't in the exported file, so the file's values for it
+            // are all edits.
+            $edited = $atBase === null ? $value !== $live[$field] : $value !== ($atBase[$field] ?? null);
+
+            if (! $edited) {
+                if ($value !== $live[$field]) {
+                    $keptNewer[] = QuestionVersionService::FIELDS[$field];
+                }
+
+                continue;
+            }
+
+            if ($value === $live[$field]) {
+                continue;
+            }
+
+            $fields[$field] = $value;
+            $changes[$field] = [$live[$field], $value];
+
+            // Edited in the file and changed in the panel since the base: the admin decides.
+            if ($base !== null && ($atBase === null || $live[$field] !== ($atBase[$field] ?? null))) {
+                $conflict = true;
+            }
+        }
+
+        return [
+            'status'    => $fields === [] ? 'unchanged' : ($conflict ? 'conflict' : 'changed'),
+            'fields'    => $fields,
+            'changes'   => $this->versions->describe($changes),
+            'keptNewer' => $keptNewer,
+        ];
+    }
+
+    /**
+     * Active questions of the template that no file row names: the dry run's
+     * "Not in file" rows. addedSinceBase marks those that weren't in the bank
+     * at the base version: the file never had them, so "Replace" keeps them.
+     *
+     * @param array<string, true> $named lower-cased IDs the file names
+     * @param ?array<int, array> $base
+     * @return array<int, array>
+     */
+    private function missingRows(string $template, array $named, ?array $base): array
+    {
+        $rows = [];
+
+        foreach ($this->existing as $question) {
+            if ($question->template !== $template
+                || $question->trashed()
+                || ! $question->is_active
+                || ! in_array($question->row_type, [null, 'question'], true)
+                || isset($named[mb_strtolower((string) $question->short_code)])) {
+                continue;
+            }
+
+            $rows[] = [
+                'line'           => null,
+                'code'           => $question->displayCode(),
+                'generatedCode'  => false,
+                'section'        => $this->versions->display('department_id', $question->department_id === null ? null : (int) $question->department_id),
+                'question'       => $question->question_text,
+                'status'         => 'missing',
+                'retired'        => false,
+                'addedSinceBase' => $base !== null && ! isset($base[(int) $question->question_id]),
+                'messages'       => [],
+                'changes'        => [],
+                'keptNewer'      => [],
+                'values'         => ['question_id' => (int) $question->question_id],
+                'ordinal'        => (int) $question->ordinal,
+            ];
+        }
+
+        usort($rows, fn ($a, $b) => $a['ordinal'] <=> $b['ordinal'] ?: strnatcasecmp($a['code'], $b['code']));
+
+        return $rows;
     }
 
     /** The stored answer-options key; the column is required, so a blank cell is an error. */
@@ -502,9 +658,10 @@ class QuestionFileImport
 
     /**
      * Sections and the existing templated questions, each in one query, so
-     * checking a row runs none. Section names are matched lower-cased, as the
-     * table's case-insensitive collation matches them; where a name repeats,
-     * the lowest id wins.
+     * checking a row runs none. Section names and codes are matched
+     * lower-cased, as the tables' case-insensitive collation matches them;
+     * where a name repeats, the lowest id wins. The questions are loaded with
+     * every versioned field, for the dry run's before and after values.
      */
     private function loadLookups(): void
     {
@@ -519,15 +676,22 @@ class QuestionFileImport
 
         $this->existing = QuestionIaudit::withTrashed()
             ->whereNotNull('template')
-            ->get(['question_id', 'template', 'short_code', 'is_active', 'deleted_at'])
-            ->keyBy(fn ($question) => $question->template . '|' . $question->short_code)
+            ->get([
+                'question_id', 'template', 'short_code', 'row_type', 'ordinal', 'department_id', 'heading_id', 'subheading_id',
+                'category_id', 'question_text', 'answer_options', 'priority', 'is_active', 'deleted_at',
+            ])
+            ->keyBy(fn ($question) => $question->template . '|' . mb_strtolower((string) $question->short_code))
             ->all();
     }
 
-    /** A cell as trimmed text; a whole-number float such as 12.0 reads as "12". */
+    /**
+     * A cell as trimmed text, trimmed as the question form trims its input
+     * (TrimStrings), so a no-break space doesn't make a row look changed. A
+     * whole-number float such as 12.0 reads as "12".
+     */
     private static function text(mixed $value): string
     {
-        return trim((string) $value);
+        return Str::trim((string) $value);
     }
 
     /** A workbook row's type: the Criteria cell, lower-cased. Blank means a question. */

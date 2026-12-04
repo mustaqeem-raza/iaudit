@@ -25,9 +25,17 @@ use PhpOffice\PhpSpreadsheet\Cell\StringValueBinder;
  * Every cell is written as text (StringValueBinder): a question that starts
  * with "=" stays text instead of becoming an Excel formula, and codes such as
  * "007" keep their leading zeros.
+ *
+ * The file name carries the version it was exported from (Week 3), e.g.
+ * iaudit-questions-v12-2026-12-05.csv. The import reads it back
+ * (versionInFileName()) to tell the admin's edits from changes made in the
+ * panel since the export, and flags the rows where both changed as conflicts.
  */
 class QuestionExport extends StringValueBinder implements FromQuery, WithHeadings, WithMapping, WithCustomCsvSettings, WithCustomValueBinder
 {
+    /** Start of every export's file name, followed by -v{version}-{date}. */
+    public const FILE_PREFIX = 'iaudit-questions';
+
     /** Download formats: route value => button label. */
     public const FORMATS = [
         'csv'  => 'CSV',
@@ -42,6 +50,22 @@ class QuestionExport extends StringValueBinder implements FromQuery, WithHeading
         'csv'  => Excel::CSV,
         'xlsx' => Excel::XLSX,
     ];
+
+    /** The download's file name for the live set at $version. */
+    public static function fileName(int $version, string $format): string
+    {
+        return self::FILE_PREFIX . '-v' . $version . '-' . now()->format('Y-m-d') . '.' . $format;
+    }
+
+    /**
+     * The version an uploaded file was exported from, read from its name, or
+     * null when the name doesn't say (a renamed file, the workbook). Only the
+     * export's own pattern counts, so "review v2.csv" isn't taken for v2.
+     */
+    public static function versionInFileName(string $name): ?int
+    {
+        return preg_match('/' . preg_quote(self::FILE_PREFIX, '/') . '-v(\d+)\b/i', $name, $match) ? (int) $match[1] : null;
+    }
 
     public function query(): Builder
     {

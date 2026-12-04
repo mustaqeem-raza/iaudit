@@ -19,8 +19,9 @@ use App\Models\SubHeadingIaudit;
  * These tables use hand-assigned keys. max()+1 is read once per instance and
  * then incremented in PHP, so an import run does not query once per row and
  * two rows created in the same run cannot collide. It is not safe across two
- * runs at the same moment, which is acceptable for single-admin use. Use one
- * instance per import run or per request.
+ * runs at the same moment on its own; the panel's writes (form, import,
+ * restore) run inside QuestionVersionService::record(), whose lock makes them
+ * take turns. Use one instance per import run or per request.
  */
 class QuestionReferenceData
 {
@@ -59,6 +60,9 @@ class QuestionReferenceData
      * already claimed elsewhere, such as codes written in an import file, so
      * a generated code never collides with one of them.
      *
+     * Codes are compared ignoring case, as the (template, short_code) unique
+     * index does: "new004" in a file or the table takes NEW004.
+     *
      * @param string[] $taken
      */
     public function nextScreenCode(string $template, array $taken = []): string
@@ -69,12 +73,14 @@ class QuestionReferenceData
             ->where('template', $template)
             ->where('short_code', 'like', $prefix . '%')
             ->pluck('short_code')
-            ->map(fn (string $code) => preg_match('/^' . preg_quote($prefix, '/') . '(\d+)$/', $code, $match) ? (int) $match[1] : 0)
+            ->map(fn (string $code) => preg_match('/^' . preg_quote($prefix, '/') . '(\d+)$/i', $code, $match) ? (int) $match[1] : 0)
             ->max();
+
+        $taken = array_map('mb_strtoupper', $taken);
 
         do {
             $code = $prefix . str_pad((string) ++$this->screenCodeNumbers[$template], 3, '0', STR_PAD_LEFT);
-        } while (in_array($code, $taken, true));
+        } while (in_array(mb_strtoupper($code), $taken, true));
 
         return $code;
     }

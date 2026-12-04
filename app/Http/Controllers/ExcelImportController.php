@@ -5,10 +5,10 @@ namespace App\Http\Controllers;
 use App\Exports\QuestionExport;
 use App\Imports\QuestionFileImport;
 use App\Models\QuestionIaudit;
+use App\Services\QuestionVersionService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Pagination\LengthAwarePaginator;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
@@ -18,17 +18,24 @@ use PhpOffice\PhpSpreadsheet\Cell\Coordinate;
 use PhpOffice\PhpSpreadsheet\IOFactory;
 use PhpOffice\PhpSpreadsheet\Worksheet\Worksheet;
 use Throwable;
+use UnexpectedValueException;
 
 /**
- * The Import & export page (Week 2 of the database management module), in
- * the prototype's steps: upload a file, map its columns, check its rows, and
- * import the valid ones. QuestionFileImport does the matching, checking and
- * writing; it only adds and updates questions, never removes any.
+ * The Import & export page (Weeks 2 and 3 of the database management module),
+ * in the prototype's steps: upload a file, map its columns, review a dry run
+ * of every change, and commit it as one version. QuestionFileImport does the
+ * matching, comparing and writing; QuestionVersionService keeps the commit as
+ * a version that can be restored on /versions.
  *
  * Each step is its own GET page, so the panel needs no script. Between steps
- * the session holds the stored file's path and the mapping, never the rows:
- * the file is read again on each step (the session lives in the shared
- * database).
+ * the session holds the stored file's path, the mapping, the version the file
+ * was exported from and the conflicts the admin set to "Use file", never the
+ * rows: the file is read again on each step (the session lives in the shared
+ * database). "Merge" or "Replace" is a query parameter, like the row filter.
+ *
+ * The dry run is drawn against the live bank at one version, which the commit
+ * form sends back: if the bank changed in between, the commit is refused, so
+ * what is committed is always what was reviewed.
  */
 class ExcelImportController extends Controller
 {
@@ -38,18 +45,30 @@ class ExcelImportController extends Controller
     /** Upload limit in kilobytes (10 MB). */
     private const MAX_KILOBYTES = 10240;
 
-    /** Rows per page on the Check rows step, as on every listing. */
+    /** Rows per page on the Dry run step, as on every listing. */
     private const PER_PAGE = 15;
 
-    /** Skipped rows listed on the Imported step; the rest are only counted. */
+    /** Skipped rows listed on the Committed step; the rest are only counted. */
     private const SKIPPED_SHOWN = 100;
 
-    /** The Check rows tiles: status filter => label. */
+    /**
+     * The Dry run tiles, as in the prototype: filter => label. "changes" is
+     * every row except the unchanged ones; the others are a row status.
+     */
     private const FILTERS = [
-        'all'    => 'All rows',
-        'new'    => 'New',
-        'update' => 'Update',
-        'error'  => 'Errors',
+        'changes'   => 'All changes',
+        'new'       => 'New',
+        'changed'   => 'Changed',
+        'conflict'  => 'Conflicts',
+        'error'     => 'Errors',
+        'missing'   => 'Not in file',
+        'unchanged' => 'Unchanged',
+    ];
+
+    /** What happens to questions missing from the file: mode => label. The first is the default. */
+    private const MODES = [
+        'merge'   => 'Merge: keep missing',
+        'replace' => 'Replace: retire missing',
     ];
 
     /** The row that marks the question workbook's sheet — not its tab name, not the filename. */
@@ -111,6 +130,12 @@ class ExcelImportController extends Controller
 
         $templates = QuestionIaudit::templateCodes();
 
+        // An export names the version it holds; a number that doesn't exist is ignored.
+        $baseVersion = QuestionExport::versionInFileName($file->getClientOriginalName());
+        if ($baseVersion !== null && ($baseVersion < 1 || $baseVersion > $this->highestBase())) {
+            $baseVersion = null;
+        }
+
         session([self::SESSION_KEY => [
             'path'          => $storedPath,
             'name'          => $file->getClientOriginalName(),
@@ -121,6 +146,8 @@ class ExcelImportController extends Controller
             'rowTypeColumn' => $rowTypeColumn,
             'template'      => $templates->contains($template) ? $template : $templates->first(),
             'columns'       => $columns,
+            'baseVersion'   => $baseVersion,
+            'useFile'       => [],
         ]]);
 
         return redirect()->route('questions.import.map');
@@ -146,10 +173,11 @@ class ExcelImportController extends Controller
             'fields'      => QuestionFileImport::FIELDS,
             'templates'   => QuestionIaudit::templateCodes(),
             'missing'     => QuestionFileImport::missingFields($state['columns']),
+            'highestBase' => $this->highestBase(),
         ]);
     }
 
-    /** Saves the mapping; it must cover every required field once before rows are checked. */
+    /** Saves the mapping; it must cover every required field once before the dry run. */
     public function storeMapping(Request $request): RedirectResponse
     {
         if (! $state = session(self::SESSION_KEY)) {
@@ -157,20 +185,24 @@ class ExcelImportController extends Controller
         }
 
         $validated = $request->validate([
-            'columns'   => ['array'],
-            'columns.*' => ['nullable', Rule::in(array_keys(QuestionFileImport::FIELDS))],
-            'template'  => ['required', Rule::in(QuestionIaudit::templateCodes()->all())],
+            'columns'      => ['array'],
+            'columns.*'    => ['nullable', Rule::in(array_keys(QuestionFileImport::FIELDS))],
+            'template'     => ['required', Rule::in(QuestionIaudit::templateCodes()->all())],
+            'base_version' => ['nullable', 'integer', 'min:1', 'max:' . $this->highestBase()],
         ]);
 
         // Kept even when incomplete, so the mapping page shows the choices just made.
+        // A new mapping is a new dry run: conflict choices start again.
         $state['columns'] = array_filter($validated['columns'] ?? [], fn ($field) => $field !== null && $field !== '');
         $state['template'] = $validated['template'];
+        $state['baseVersion'] = isset($validated['base_version']) ? (int) $validated['base_version'] : null;
+        $state['useFile'] = [];
         session([self::SESSION_KEY => $state]);
 
         return $this->unusableMapping($state['columns']) ?? redirect()->route('questions.import.check');
     }
 
-    /** Step 3: every row's result. Nothing is written yet. */
+    /** Step 3, the dry run: every row's result, with before and after values. Nothing is written. */
     public function showCheck(Request $request): View|RedirectResponse
     {
         if (! $state = session(self::SESSION_KEY)) {
@@ -185,11 +217,21 @@ class ExcelImportController extends Controller
             return $this->startAgain('The uploaded file could not be read again. Please upload it once more.');
         }
 
-        $data = QuestionFileImport::dataRows($rows, $state['rowTypeColumn']);
-        $checked = (new QuestionFileImport())->check($data['rows'], $state['columns'], $state['template'], $state['rowTypeColumn']);
+        $versions = app(QuestionVersionService::class);
 
-        $show = array_key_exists((string) $request->query('show'), self::FILTERS) ? $request->query('show') : 'all';
-        $shown = collect($checked['rows'])->when($show !== 'all', fn ($rows) => $rows->where('status', $show))->values();
+        // Read before the dry run: the commit form sends it back, and the commit is
+        // refused if the bank has moved on since.
+        $checkedVersion = $versions->latestNumber();
+
+        $data = QuestionFileImport::dataRows($rows, $state['rowTypeColumn']);
+        $checked = $this->runCheck(new QuestionFileImport(), $state, $data, $versions);
+
+        $mode = $this->mode($request->query('mode'));
+        $show = array_key_exists((string) $request->query('show'), self::FILTERS) ? $request->query('show') : 'changes';
+        $shown = collect($checked['rows'])
+            ->when($show === 'changes', fn ($rows) => $rows->where('status', '!=', 'unchanged'))
+            ->when($show !== 'changes', fn ($rows) => $rows->where('status', $show))
+            ->values();
         $page = LengthAwarePaginator::resolveCurrentPage();
 
         // Columns left unmapped, so the admin sees what this import won't change.
@@ -198,6 +240,12 @@ class ExcelImportController extends Controller
             ->except(array_keys($state['columns']))
             ->except($state['rowTypeColumn'] ?? [])
             ->pluck('header');
+
+        $counts = $checked['counts'];
+        $useFile = $this->useFileLines($checked, $state);
+        $retiring = $mode === 'replace'
+            ? collect($checked['rows'])->where('status', 'missing')->where('addedSinceBase', false)->count()
+            : 0;
 
         return $this->page(3, [
             'state'          => $state,
@@ -210,14 +258,68 @@ class ExcelImportController extends Controller
             ),
             'show'           => $show,
             'filters'        => self::FILTERS,
-            'counts'         => ['all' => count($checked['rows'])] + $checked['counts'],
+            'mode'           => $mode,
+            'modes'          => self::MODES,
+            'counts'         => ['changes' => count($checked['rows']) - $counts['unchanged']] + $counts,
+            'useFile'        => $useFile,
+            'retiring'       => $retiring,
+            'commitCount'    => $counts['new'] + $counts['changed'] + count($useFile) + $retiring,
+            'checkedVersion' => $checkedVersion,
+            'nextVersion'    => $versions->nextNumber($checkedVersion),
             'leftOut'        => $data['leftOut'],
             'ignoredColumns' => $ignoredColumns,
         ]);
     }
 
-    /** Checks the file again and writes its valid rows in one transaction, then shows step 4. */
-    public function save(): RedirectResponse
+    /**
+     * Sets a conflict row to "Use file" or "Keep current" (the default), or all
+     * of them at once when no line is given. Back to the same dry run page.
+     */
+    public function resolve(Request $request): RedirectResponse
+    {
+        if (! $state = session(self::SESSION_KEY)) {
+            return $this->startAgain('Upload a file first.');
+        }
+
+        $validated = $request->validate([
+            'line' => ['nullable', 'integer', 'min:1'],
+            'use'  => ['required', Rule::in(['file', 'current'])],
+        ]);
+
+        if (isset($validated['line'])) {
+            $line = (int) $validated['line'];
+            $lines = array_values(array_diff($state['useFile'] ?? [], [$line]));
+            if ($validated['use'] === 'file') {
+                $lines[] = $line;
+            }
+        } elseif ($validated['use'] === 'file') {
+            if (! $rows = $this->readRows($state)) {
+                return $this->startAgain('The uploaded file could not be read again. Please upload it once more.');
+            }
+
+            $checked = $this->runCheck(
+                new QuestionFileImport(),
+                $state,
+                QuestionFileImport::dataRows($rows, $state['rowTypeColumn']),
+                app(QuestionVersionService::class)
+            );
+            $lines = collect($checked['rows'])->where('status', 'conflict')->pluck('line')->all();
+        } else {
+            $lines = [];
+        }
+
+        $state['useFile'] = $lines;
+        session([self::SESSION_KEY => $state]);
+
+        return back();
+    }
+
+    /**
+     * Commits the dry run as one version, then shows step 4. The rows are
+     * checked again under the version lock; the version the dry run was drawn
+     * at must still be the latest, or nothing is written.
+     */
+    public function save(Request $request): RedirectResponse
     {
         if (! $state = session(self::SESSION_KEY)) {
             return $this->startAgain('Upload a file first.');
@@ -227,46 +329,76 @@ class ExcelImportController extends Controller
             return $redirect;
         }
 
+        $validated = $request->validate([
+            'checked_version' => ['required', 'integer', 'min:0'],
+            'mode'            => ['required', Rule::in(array_keys(self::MODES))],
+        ]);
+        $mode = $validated['mode'];
+
         if (! $rows = $this->readRows($state)) {
             return $this->startAgain('The uploaded file could not be read again. Please upload it once more.');
         }
 
         $data = QuestionFileImport::dataRows($rows, $state['rowTypeColumn']);
+        $versions = app(QuestionVersionService::class);
         $import = new QuestionFileImport();
-        $checked = $import->check($data['rows'], $state['columns'], $state['template'], $state['rowTypeColumn']);
-
-        if ($checked['counts']['new'] + $checked['counts']['update'] === 0) {
-            return redirect()->route('questions.import.check')
-                ->with('error', 'No row can be imported. Fix the errors in the file and upload it again.');
-        }
 
         try {
-            $saved = DB::transaction(fn () => $import->save($checked));
+            [$outcome, $version] = $versions->record(
+                'import',
+                'Import of ' . $state['name'],
+                function () use ($import, $state, $data, $versions, $mode) {
+                    $checked = $this->runCheck($import, $state, $data, $versions);
+
+                    return [
+                        'checked' => $checked,
+                        'saved'   => $import->save($checked, $mode, $this->useFileLines($checked, $state)),
+                    ];
+                },
+                ['file_name' => Str::limit($state['name'], QuestionVersionService::TEXT_LIMIT)],
+                (int) $validated['checked_version']
+            );
+        } catch (UnexpectedValueException $e) {
+            return redirect()->route('questions.import.check', ['mode' => $mode])->with('error',
+                "The question bank changed after this dry run (it is now at v{$versions->latestNumber()}). Check the rows again, then commit.");
         } catch (Throwable $e) {
             Log::error('Question import failed', ['file' => $state['path'], 'exception' => $e]);
 
-            return redirect()->route('questions.import.check')
+            return redirect()->route('questions.import.check', ['mode' => $mode])
                 ->with('error', 'The import could not be saved, so nothing was changed. Please try again.');
+        }
+
+        if ($version === null) {
+            return redirect()->route('questions.import.check', ['mode' => $mode])
+                ->with('error', 'Nothing to commit: no row changes the question bank. Fix the errors in the file and upload it again.');
         }
 
         session()->forget(self::SESSION_KEY);
 
-        $skipped = collect($checked['rows'])->where('status', 'error');
+        $saved = $outcome['saved'];
+        $skipped = collect($outcome['checked']['rows'])->where('status', 'error');
 
         Log::info('Question import completed', [
-            'file'     => $state['path'],
-            'created'  => $saved['created'],
-            'updated'  => $saved['updated'],
-            'skipped'  => $skipped->count(),
-            'left_out' => $data['leftOut'],
+            'file'           => $state['path'],
+            'version'        => $version->number,
+            'created'        => $saved['created'],
+            'updated'        => $saved['updated'],
+            'retired'        => $saved['retired'],
+            'conflicts_kept' => $saved['conflictsKept'],
+            'skipped'        => $skipped->count(),
+            'left_out'       => $data['leftOut'],
         ]);
 
         return redirect()->route('questions.import.show')->with('importResult', [
-            'file'         => $state['name'],
-            'created'      => $saved['created'],
-            'updated'      => $saved['updated'],
-            'skippedCount' => $skipped->count(),
-            'skipped'      => $skipped->take(self::SKIPPED_SHOWN)
+            'file'          => $state['name'],
+            'version'       => $version->number,
+            'versionId'     => $version->id,
+            'created'       => $saved['created'],
+            'updated'       => $saved['updated'],
+            'retired'       => $saved['retired'],
+            'conflictsKept' => $saved['conflictsKept'],
+            'skippedCount'  => $skipped->count(),
+            'skipped'       => $skipped->take(self::SKIPPED_SHOWN)
                 ->map(fn ($row) => ['line' => $row['line'], 'code' => $row['code'], 'messages' => $row['messages']])
                 ->values()
                 ->all(),
@@ -285,6 +417,37 @@ class ExcelImportController extends Controller
     private function startAgain(string $message): RedirectResponse
     {
         return redirect()->route('questions.import.show')->with('error', $message);
+    }
+
+    /** The dry run of the stored file, compared with the bank at the file's version when it is known. */
+    private function runCheck(QuestionFileImport $import, array $state, array $data, QuestionVersionService $versions): array
+    {
+        $base = $state['baseVersion'] === null ? null : $versions->stateAtNumber($state['baseVersion']);
+
+        return $import->check($data['rows'], $state['columns'], $state['template'], $state['rowTypeColumn'], $base);
+    }
+
+    /** The conflict rows of this dry run that the admin set to "Use file". */
+    private function useFileLines(array $checked, array $state): array
+    {
+        $conflicts = collect($checked['rows'])->where('status', 'conflict')->pluck('line')->all();
+
+        return array_values(array_intersect($state['useFile'] ?? [], $conflicts));
+    }
+
+    /** A mode from the query string, or the default one. */
+    private function mode(mixed $value): string
+    {
+        return array_key_exists((string) $value, self::MODES) ? (string) $value : array_key_first(self::MODES);
+    }
+
+    /**
+     * The highest version a file can be based on. Before the first version it
+     * is 1: an export made then is named v1, the state the first change records.
+     */
+    private function highestBase(): int
+    {
+        return max(app(QuestionVersionService::class)->latestNumber(), 1);
     }
 
     /** The stored file's rows, or null if it can no longer be read. */

@@ -1,7 +1,7 @@
 # Database management layer: progress
 
 Tracks delivery of the four-week plan for the database management module (Option A of the proposal).
-Last updated: 2026-11-29.
+Last updated: 2026-12-05.
 
 ## How to keep this file up to date
 
@@ -23,8 +23,8 @@ Outside the repo, in `C:\Users\musta\OneDrive\Desktop\iAudit\Revamp\`:
 | Week | Scope | Status | End-of-week check |
 |---|---|---|---|
 | 1 | Administration module and question management | **Done** (2026-11-28), commit `2bd6a9c` | Questions are created, edited and retired on screen ✔ |
-| 2 | Import and export engine | **Done** (2026-11-29), shown as Available on the Overview, not committed | A file is uploaded, mapped, validated and exported ✔ |
-| 3 | Import preview, version control and rollback | Not started | An import is previewed, committed and rolled back |
+| 2 | Import and export engine | **Done** (2026-11-29), commit `c3c78f6` | A file is uploaded, mapped, validated and exported ✔ |
+| 3 | Import preview, version control and rollback | **Done** (2026-12-05), shown as Available on the Overview, not committed | An import is previewed, committed and rolled back ✔ |
 | 4 | Audit trail, access control, testing and release | Not started | The complete module is live, tested and handed over |
 
 ## Week 1: administration module and question management ✔
@@ -92,7 +92,7 @@ Known limits carried into later weeks:
   - An exported file imports back with every column matched (Status is ignored). The CSV carries a byte-order mark so Excel shows accents.
 - [x] **End of week check: a file is uploaded, mapped, validated and exported.** Verified on 2026-11-29 as a logged-in user (see Verification below).
 
-How an import writes:
+How an import writes (as of Week 2; Week 3 changed it, see [Week 3](#week-3-import-preview-version-control-and-rollback-)):
 
 - Rows match questions by template and ID (`short_code`).
   - A blank ID creates a question with the next `NEW###` code.
@@ -110,7 +110,7 @@ The old full-workbook import is kept, switched off:
 - They wrote questions, report text, text blocks, criteria and the other workbook columns, and they retired or hid every question of the template that wasn't in the file.
 - **To bring them back**, take `ExcelImportController::import()`, its route and the summary card from commit `2bd6a9c`:
   - add a route such as `POST /questions/import/workbook`;
-  - add an action that finds the sheet with `sheetHasMarkerRow()` and runs `Excel::import(new QuestionWorkbookImport(new QuestionDataSheetImport(), $sheetName), $path)`;
+  - add an action that finds the sheet with `sheetHasMarkerRow()` and runs `Excel::import(new QuestionWorkbookImport(new QuestionDataSheetImport(), $sheetName), $path)` inside `QuestionVersionService::record('import', …)`, so the import is a version (since Week 3);
   - add a card on the import page.
   - Fix trap 2 first: a skipped row counts as "not in the file", so its question gets retired or hidden.
 
@@ -133,7 +133,7 @@ Verification (2026-11-29):
 
 Known limits carried into later weeks:
 
-- **No undo for an import until Week 3's versions.** Errors are shown before saving, and an import never removes anything.
+- ~~**No undo for an import until Week 3's versions.**~~ Resolved in Week 3: every import is a version that can be restored.
 - **The current workbook can't be imported until it has an Answer options column.** See open question 6.
 - **An import doesn't write these** (see open question 5):
   - heading, subheading, category or report text;
@@ -142,20 +142,69 @@ Known limits carried into later weeks:
   - Questions added from a file need their heading set on screen. They have no point loss, so the PDF's totals don't count them.
 - **Older questions without a code** (about 150 in production, none locally) are exported with `#id` IDs but refused on import; edit them on screen. Untested locally.
 
-## Week 3: import preview, version control and rollback (not started)
+## Week 3: import preview, version control and rollback ✔
 
-- [ ] **Dry run before saving,** with each row's status and before and after values.
-- [ ] **Missing questions kept or retired; conflicts resolved row by row.**
-  - Since Week 2 an import keeps every missing question as it is.
-- [ ] **Every save and every import stored as a version.**
-- [ ] **Version history:** compare any version with the live one and restore it.
-- [ ] **End of week check:** an import is previewed, committed and rolled back.
+- [x] **Dry run before saving, with each row's status and before and after values.**
+  - The import's steps are now the prototype's: Upload file → Map fields → **Dry run** → **Committed**.
+  - Each row is New, Changed, Conflict, Error or Unchanged, and each active question of the template that no row names is "Not in file". The tiles are the prototype's: All changes (shown first), New, Changed, Conflicts, Errors, Not in file, Unchanged.
+  - A changed row shows each field as before → after (`<del>`/`<ins>`, as in the prototype). Nothing is saved until "Commit N changes as vX".
+- [x] **Missing questions kept or retired; conflicts resolved row by row.**
+  - "Merge: keep missing" (the default) or "Replace: retire missing". Replace asks for confirmation and retires; it never deletes.
+  - A conflict is a field the file edits that was also changed in the panel since the file was exported. Each conflict is "Keep current" (the default) or "Use file", one by one or all at once.
+- [x] **Every save and every import stored as a version.**
+  - Add, edit, retire, reactivate and delete on the Questions page, each import and each restore. The flash says which version it made ("Saved as v13"). A save that changes nothing makes none.
+  - The first change also writes **v1, "Question bank when version history started"** (by "System"), so the first change can be undone too.
+- [x] **Version history: compare any version with the live one and restore it.**
+  - `/versions`: the versions on the left (who, when, what), the chosen one on the right with what restoring it would do: questions that come back, are removed, are changed (before → after).
+  - "Restore this version" asks "Create vN with the content of vX?" and makes a new version, so no history is overwritten.
+- [x] **End of week check: an import is previewed, committed and rolled back.** Verified on 2026-12-05 (see Verification).
 
-Notes:
+How it works:
 
-- The workbook overwrite described under Week 1 already ended in Week 2: an import only adds and updates.
-- Restoring a version creates a new version and never overwrites history, as in the prototype.
-- `/versions` shows Coming soon until then.
+- **Storage.** Two new tables (migrations `2026_12_05_000001` and `2026_12_05_000002`, create only):
+  - `question_versions_iaudit`: one row per version: number, action, note, user, file name, counts.
+  - `question_version_items_iaudit`: each question a version changed, with its state before and after. v1 holds every question; later versions only what they changed, so history grows with the changes, not with the size of the bank. Week 4's audit trail can read its before and after values from here.
+- **What is versioned:** section, heading, subheading, category, wording, answer options, priority, status (active or retired), and whether the question is hidden. Report text, criteria, templates and the workbook's other columns are not; nothing in the panel edits them.
+- **One way in.** `App\Services\QuestionVersionService::record()` runs every panel write to the question bank. It locks the latest version first, so writes take turns: version numbers have no gaps, and two saves can't hand out the same id or NEW code.
+- **A restore never deletes.** A question that isn't in the restored version is hidden when it has no answers (as Delete does) and retired when it has. A hidden question that is in the version comes back.
+- **Nothing is undone unseen.** The dry run and the Versions page each send back the version they were drawn at; if the bank changed in between, the commit or restore is refused and the page asks to check again.
+
+How an import writes now:
+
+- The export is named after the version it holds: `iaudit-questions-v12-2026-12-05.csv`. On upload the version is read from the name and shown on the mapping step as "Exported from version", which can be changed or cleared.
+- Each row is compared three ways: the file, the live question, and the question at the file's version.
+  - A field the file didn't edit is left alone, even when the live value is newer. The row says "the newer value from the panel is kept".
+  - A field the file edited is written, unless it was also changed in the panel since: then the row is a conflict.
+  - Without a version (a renamed file, the workbook), every difference from the live question is a change, and nothing can be flagged as a conflict. The page says so.
+- Only the fields that change are written, and only on rows that change. Unchanged rows are not touched, and `imported_at` moves only on written rows.
+- Codes are matched ignoring case, as the table's unique index does. Until now "new001" in a file was taken for a new question and broke the whole import against the existing NEW001 (Week 2 bug, fixed).
+- Replace retires the active questions missing from the file, except those added after the file's version: the file never had them.
+
+Verification (2026-12-05):
+
+- **Fingerprint and APIs:** every question-bank table hashed (`imported_at` ignored) and `/api/questions` and `/api/v2/questions` saved before any change. After the test run and clean-up: every table identical, and both API responses identical byte for byte.
+- **End-to-end run** through the real routes as a logged-in user (82 checks, all passed):
+  - versions page empty state; an edit makes v1 and v2; compare; restore v1 (v3); identical afterwards; a stale restore and an identical restore are refused;
+  - add (NEW001), retire, retire again (no version), reactivate, delete, and "comes back" on compare;
+  - export named v7; the unedited file imports back with 0 changes and the commit disabled;
+  - an edited file with 4 changes (one a lower-case code, one multi-line wording), 1 conflict, 1 error, 2 rows removed and 2 new rows, against two on-screen edits made after the export: every tile count, the before/after values, the kept newer value, Merge 6 / Replace 8 / Use file 9 changes, a stale dry run refused, committed as v11 with the right counts and data;
+  - an Excel export of the result imports back with 0 changes (multi-line wording included);
+  - **end of week check:** restoring v10 hides the two imported questions, reactivates the two retired ones, reverts every edit, and v10 then compares as identical;
+  - a question with an answer is retired, not hidden, by a restore;
+  - the workbook still stops at "Still needed: Answer options"; unknown versions are 404; steps with no import in progress start again.
+- **Screens:** the mapping, dry run, conflict, committed and versions pages were rendered and checked as screenshots.
+- **Code:** `php -l` on every changed file; `route:list`; `view:cache`; `pint --test` on the new files (only the house `=>` alignment differs, as in existing files).
+- **Clean-up:** test versions, questions, answers, uploads and sessions removed; the fingerprint matched the baseline afterwards.
+- **Not run:** the automated tests (see Known issues).
+
+Known limits carried into Week 4:
+
+- **History starts at deployment.** v1 is written by the first change after deploying; earlier states can't be restored.
+- **A rollback hides the questions an import created,** and their codes are then refused on a new import (Week 2's rule for deleted codes). Blank the ID in the file, or restore a version that has them.
+- **Restore and Replace are open to any logged-in user** until Week 4's roles. The prototype limits restore to Administrator and Director.
+- **Changes made outside the panel** (seeders, SQL, the switched-off workbook import) don't create versions. They show as differences on the Versions page.
+- **The production table engine must be checked** before deploying; see open question 7.
+- Unchanged from Week 2: older questions without a code (`#id`, about 150 in production) are still refused on import, so each production round trip lists them as errors; the export is not split by template (there is one template today).
 
 ## Week 4: audit trail, access control, testing and release (not started)
 
@@ -203,6 +252,14 @@ Notes:
 | 2026-11-29 | **The old full-workbook import is kept in the code, switched off,** in case the client wants it back. | Project owner |
 | 2026-11-29 | **The Overview is for admin panel users:** live numbers, links, and features marked Available or Coming soon. The Option A/B cards, the comparison table and the "How it fits together" diagram were removed. | Project owner |
 | 2026-11-29 | **When no column is mapped to Priority, questions keep their priority.** The prototype would reset them all to Standard. A blank Critical? cell still means N, as in the prototype. | Developer |
+| 2026-12-05 | **A restore hides a question that isn't in the restored version, or retires it when it has answers,** as the Delete button does. The prototype says "Removed"; answered questions are never deleted. | Project owner |
+| 2026-12-05 | **The import's steps take the prototype's names:** Upload file → Map fields → Dry run → Committed. | Project owner |
+| 2026-12-05 | **Week 3 is verified end to end by hand, as Week 2 was.** The test-suite migration bug stays as it is. | Project owner |
+| 2026-12-05 | **A version stores only the questions it changed;** v1, written by the first change, holds every question. | Developer |
+| 2026-12-05 | **The export is named after its version, and conflicts are found three ways** (file, live, the file's version), so an old file never undoes a newer change unseen. The prototype hard-codes the file's version. | Developer |
+| 2026-12-05 | **Unchanged rows are no longer written by an import,** and a changed row writes only its changed fields. | Developer |
+| 2026-12-05 | **Codes are matched ignoring case,** as the table's unique index does (fixes a Week 2 bug). | Developer |
+| 2026-12-05 | **A commit or restore is refused when the bank changed after the page was drawn.** | Developer |
 
 ## Open questions for the client
 
@@ -222,6 +279,10 @@ Notes:
 6. **Should the current workbook get an Answer options column?**
    - Every import needs one, as in the prototype, so the workbook can't be imported as it is.
    - The alternative is to bring back the old full-workbook import, which is kept in the code, switched off.
+7. **Are the production `*_iaudit` tables InnoDB?**
+   - The old dump in `public/sql/iaudit.sql` shows them as MyISAM; locally they are InnoDB.
+   - On MyISAM a failed import or restore can't roll back, and could leave half its changes without a version.
+   - Check with `SHOW CREATE TABLE questions_iaudit;` before deploying Week 3. Converting to InnoDB is the server owner's call.
 
 ## Known issues (not fixed; see CLAUDE.md)
 
@@ -236,8 +297,9 @@ Notes:
 - **Branch:** `refactor-schema`.
 - **Committed:**
   - the admin panel redesign (commit `d2a61c9`);
-  - Week 1: question management, the plain-HTML cleanup, error pages, the `/` redirect, the Overview page and this file (commit `2bd6a9c`).
-- **Not committed yet:** Week 2 (the import and export engine, the Overview for admin users, the switched-off old import) and this file's Week 2 updates.
+  - Week 1: question management, the plain-HTML cleanup, error pages, the `/` redirect, the Overview page and this file (commit `2bd6a9c`);
+  - Week 2: the import and export engine, the Overview for admin users, the switched-off old import (commit `c3c78f6`).
+- **Not committed yet:** Week 3 (version history, the dry run, restore) and this file's Week 3 updates.
 - **Deploying Week 1:**
   1. Run `php artisan migrate`. There are two additive migrations; the answer-wording backfill is included.
   2. Run `php artisan view:clear` and `php artisan config:clear`.
@@ -246,6 +308,11 @@ Notes:
   1. No migrations.
   2. Run `php artisan route:clear` and `php artisan view:clear`.
   3. Check that `storage/app/private/question-imports` and `storage/framework/cache/laravel-excel` are writable.
+- **Deploying Week 3:**
+  1. Check the table engine first (open question 7).
+  2. Run `php artisan migrate`. There are two new tables and no change to existing ones.
+  3. Run `php artisan route:clear`, `php artisan view:clear` and `php artisan config:clear`.
+  4. Version history starts with the first change after deploying.
 
 ## Changelog
 
@@ -265,3 +332,9 @@ Notes:
   - the old full-workbook import is restored in the code, switched off;
   - the Overview keeps live numbers, links and the feature list (Available or Coming soon), and drops the Option A/B cards, the comparison and the diagram.
 - **2026-11-29** `weeks_done` raised to 2 at the project owner's request: the Overview shows CSV and Excel import and export as Available.
+- **2026-12-05** Week 3 done:
+  - version history: every save, import and restore is a version; `/versions` compares any version with the live questions and restores it as a new version;
+  - the import's dry run: before/after values, conflicts with the file's version, Merge or Replace for missing questions, a refused commit when the bank changed;
+  - exports named after their version; codes matched ignoring case (Week 2 bug); unchanged rows no longer written;
+  - the Overview shows the live version; the Versions "Coming soon" page and its config entry were removed;
+  - `weeks_done` raised to 3 after verification: the Overview shows the import preview and version history as Available.

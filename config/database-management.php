@@ -12,7 +12,7 @@ return [
      * signed off: the Overview page marks every capability up to this week
      * as Available.
      */
-    'weeks_done' => 2,
+    'weeks_done' => 3,
 
     /*
      * The seven capabilities from the proposal, in roadmap order, shown on the
@@ -34,19 +34,6 @@ return [
      * and remove its entry here.
      */
     'coming_soon' => [
-
-        'versions' => [
-            'title'    => 'Versions',
-            'subtitle' => 'History and rollback',
-            'week'     => 3,
-            'intro'    => 'Every save and every import is kept as a version you can compare and restore.',
-            'items'    => [
-                'Dry run before saving, with each row\'s status and before and after values',
-                'Missing questions kept or retired; conflicts resolved row by row',
-                'Every save and every import stored as a version',
-                'Version history: compare any version with the live one and restore it',
-            ],
-        ],
 
         'audit-trail' => [
             'title'    => 'Audit trail',

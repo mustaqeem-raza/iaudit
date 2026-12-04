@@ -59,12 +59,18 @@ php artisan storage:link                         # uploaded audit files 404 with
 | | Legacy rows | Imported rows |
 |---|---|---|
 | Marker | `template IS NULL` | `template` set |
-| Written by | `ExcelSeeder` → `WorkbookImport` | Admin import (`ExcelImportController` → `QuestionFileImport`) and the question form. `QuestionDataSheetImport` (the old full workbook import) is kept but switched off. |
+| Written by | `ExcelSeeder` → `WorkbookImport` | Admin import (`ExcelImportController` → `QuestionFileImport`), the question form and version restore. `QuestionDataSheetImport` (the old full workbook import) is kept but switched off. |
 | Reached via | `departments_iaudit` → `templates_iaudit` → `questions_iaudit.reference_id` | `questions_iaudit.department_id` |
 | Natural key | none | `[template, short_code]` (unique) |
 
 - `QuestionHierarchyService::buildTree($mapper)` merges both into a department → heading → subheading → category → questions tree. `/api/v2/questions` and the PDF report use it.
 - `GET /api/questions` (v1) is frozen: the deployed mobile app depends on its exact response. Changes go to `/api/v2/questions`.
+
+### Version history
+
+- Every panel write to the question bank (form, retire, reactivate, delete, import, restore) runs inside `QuestionVersionService::record()` and is kept as a version (`question_versions_iaudit`, `question_version_items_iaudit`). `/versions` compares any version with the live questions and restores it as a new version.
+- `record()` locks the latest version before reading the bank, so it must be the outermost transaction. Don't wrap it in `DB::transaction`.
+- A restore never deletes: questions that aren't in the restored version are hidden, or retired when they have answers.
 
 ### Audit submission
 
