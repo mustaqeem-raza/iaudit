@@ -15,11 +15,13 @@ use Maatwebsite\Excel\Concerns\WithHeadingRow;
 
 /**
  * SWITCHED OFF since Week 2 (decision of 2026-11-29): nothing in the admin
- * panel reaches this class. Uploads go through QuestionFileImport, which only
- * adds and updates. It is kept so the full workbook import can be brought
- * back if the client asks; docs/database-management-progress.md says how.
- * Unlike QuestionFileImport, it retires or hides every question of the
- * template that isn't in the sheet.
+ * panel reaches this class. Uploads go through QuestionFileImport, which
+ * previews every change and commits it as a version. It is kept so the full
+ * workbook import can be brought back if the client asks;
+ * docs/database-management-progress.md says how. Run it inside
+ * QuestionVersionService::record('import', …) then, or its changes are
+ * missing from the version history. Unlike QuestionFileImport, it retires or
+ * hides every question of the template that isn't in the sheet.
  *
  * Imports the single flat `Data` sheet of IPM_Schema_Update.xlsx.
  *

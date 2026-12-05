@@ -18,8 +18,9 @@
  *  10. Pagination    "Showing x to y of z" and page numbers
  *  11. Guest pages   login, password reset, error pages
  *  12. Overview      hero, live numbers, feature list
- *  13. Import        steps, start box, result tiles
- *  14. Small screens
+ *  13. Import        steps, start box, result tiles, two-way toggle
+ *  14. Versions      version list, compare panel, before/after values
+ *  15. Small screens
  *
  * Rules: use the tokens below, never a raw colour. Add a class here rather
  * than an inline style.
@@ -43,6 +44,7 @@
     --radius-card: 14px;    /* cards, sidebar, header */
     --radius-box: 10px;     /* messages, table frame, logo */
     --radius-control: 9px;  /* buttons, inputs, nav links */
+    --radius-mark: 3px;     /* highlighted old/new text in a before/after line */
 
     color-scheme: light;
 }
@@ -402,7 +404,59 @@ table.data tr.retired td { opacity: .6; }
 .tile span { color: var(--muted); font-size: 12px; }
 .tile[aria-current="true"] { border-color: var(--teal); box-shadow: 0 0 0 1px var(--teal); }
 
-/* 14. Small screens -------------------------------------------------------- */
+/* Two-way toggle, as in the mockup: Merge/Replace (links) and Keep current/Use file
+   (one form, two submit buttons). The chosen one is filled. */
+.seg { display: inline-flex; overflow: hidden; border: 1px solid var(--line); border-radius: var(--radius-control); }
+.seg > a, .seg > button {
+    padding: 6px 11px;
+    border: 0;
+    background: var(--surface);
+    color: var(--muted);
+    font-size: 12.5px;
+    font-weight: 600;
+    text-decoration: none;
+    white-space: nowrap;
+    cursor: pointer;
+}
+.seg > a + a, .seg > button + button { border-left: 1px solid var(--line); }
+.seg > [aria-current="true"], .seg > [aria-pressed="true"] { background: var(--teal); color: var(--on-teal); }
+
+/* The Dry run's Detail cell: message, before/after values and the conflict toggle, stacked */
+.detail { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; }
+
+/* 14. Versions ------------------------------------------------------------- */
+/* Before/after values: <div class="diff"><span><span class="lbl">Question:</span> <del>old</del> <ins>new</ins></span></div> */
+.diff { display: flex; flex-direction: column; gap: 3px; font-size: 12.5px; }
+.diff .lbl { color: var(--muted); font-weight: 600; }
+.diff del, .diff ins { white-space: pre-line; }   /* a change of line breaks stays visible */
+.diff del { padding: 0 3px; border-radius: var(--radius-mark); background: var(--bad-bg); color: var(--bad); text-decoration: line-through; }
+.diff ins { padding: 0 3px; border-radius: var(--radius-mark); background: var(--good-bg); color: var(--good); text-decoration: none; }
+
+/* Version list on the left, the chosen version on the right */
+.vlayout { display: grid; grid-template-columns: minmax(0, 300px) minmax(0, 1fr); gap: 14px; align-items: start; }
+.vlist { display: flex; flex-direction: column; gap: 6px; }
+.vitem {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    padding: 10px 12px;
+    border: 1px solid var(--line);
+    border-radius: var(--radius-box);
+    background: var(--surface);
+    color: var(--fg);
+    font-size: 13px;
+    text-decoration: none;
+}
+.vitem:hover { background: var(--surface2); }
+.vitem[aria-current="true"] { border-color: var(--teal); box-shadow: 0 0 0 1px var(--teal); }
+.vitem b { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.vitem small { color: var(--muted); }
+
+/* What a restore would do: one line per question */
+.dlist { display: flex; flex-direction: column; gap: 6px; }
+.dli { display: flex; flex-direction: column; gap: 6px; padding: 8px 10px; border: 1px solid var(--line); border-radius: var(--radius-control); font-size: 13px; }
+
+/* 15. Small screens -------------------------------------------------------- */
 @media (max-width: 900px) {
     .shell { grid-template-columns: minmax(0, 1fr); }
     .side { position: static; flex-direction: row; align-items: center; gap: 10px; padding: 10px; overflow-x: auto; }
@@ -411,7 +465,7 @@ table.data tr.retired td { opacity: .6; }
     .nav { flex-direction: row; }
     .nav-btn { width: auto; white-space: nowrap; }
     .nav-group { display: none; }
-    .form, .hero { grid-template-columns: minmax(0, 1fr); }
+    .form, .hero, .vlayout { grid-template-columns: minmax(0, 1fr); }
 }
 
 @media (prefers-reduced-motion: reduce) {

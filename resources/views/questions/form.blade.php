@@ -3,7 +3,7 @@
 
 <x-app-layout
     :title="$editing ? 'Edit question ' . $question->displayCode() : 'Add question'"
-    :subtitle="$editing ? 'Changes apply as soon as you save' : 'A code such as NEW001 is assigned when you save'">
+    :subtitle="$editing ? 'Each save is kept as a version you can restore' : 'A code such as NEW001 is assigned when you save'">
 
     <section class="card">
         <form method="POST" class="stack"

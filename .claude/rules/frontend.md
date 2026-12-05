@@ -57,7 +57,8 @@ Don't write Blade components with props or slots (`resources/views/components` i
 - Messages: `.flash.good`, `.flash.bad`, `.note` (warning box).
 - Tables: `.tablewrap > table.data`, `td.q` for long text, `tr.retired`, `td.empty` for the empty-state row, `.acts` for row buttons (kept on one line; forms inside it are laid out inline).
 - Overview: `.hero`, `.lead`, `.try` with a `<dl class="stats">` (the live numbers), and `ul.features` (each feature with its status pill and link).
-- Import: `<ol class="steps">` of `li.step` (`.on` with `aria-current="step"`, `.done`); `.drop` (the start box); `.tiles` of `a.tile` filter links (`aria-current="true"` on the one shown).
+- Import: `<ol class="steps">` of `li.step` (`.on` with `aria-current="step"`, `.done`); `.drop` (the start box); `.tiles` of `a.tile` filter links (`aria-current="true"` on the one shown); `.seg`, a two-way toggle of links (`aria-current="true"`) or of one form's two submit buttons (`aria-pressed="true"`); `.detail` stacks the Dry run's Detail cell.
+- Versions: `.vlayout` (list left, detail right; one column on small screens), `.vlist` of `a.vitem` (`aria-current="true"` on the one shown), `.dlist` of `.dli` (one line per question a restore changes). Before/after values are `@include('versions.diff', ['changes' => …])`, a `.diff` of `<del>` and `<ins>`, shared with the import's Dry run step.
 - Paging: `{{ $paginator->links() }}` renders `resources/views/pagination.blade.php` ("Showing 1 to 15 of 80" and the page numbers; set in `AppServiceProvider`). Pages don't write their own count line.
 - Colours, fonts and corner radii are CSS variables at the top of `admin.css` (one dark-mode block follows the system setting). Use a variable, never a raw value, in new rules. Add a class to `admin.css` rather than an inline `style`. The file starts with a contents list; put new rules in the matching section.
 

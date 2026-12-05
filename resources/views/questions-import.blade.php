@@ -1,15 +1,28 @@
 {{--
     Import & export, laid out like the mockup's import screen. ExcelImportController
     shows one step at a time ($step 1–4) and passes that step's data; the Export card
-    is on every step. Week 3 adds the before/after preview and versions.
+    is on every step. Step 3 is the dry run: every change with its before and after
+    values, nothing saved; step 4 commits it as one version (Week 3).
 --}}
-@php($steps = ['Upload file', 'Map fields', 'Check rows', 'Imported'])
+@php
+    $steps = ['Upload file', 'Map fields', 'Dry run', 'Committed'];
 
-<x-app-layout title="Import & export" subtitle="CSV and Excel files, mapped and checked">
+    // The Dry run's result pills: row status => [label, pill colour].
+    $results = [
+        'new'       => ['New', 'good'],
+        'changed'   => ['Changed', 'teal'],
+        'conflict'  => ['Conflict', 'warn'],
+        'error'     => ['Error', 'bad'],
+        'missing'   => ['Not in file', 'lav'],
+        'unchanged' => ['Unchanged', ''],
+    ];
+@endphp
+
+<x-app-layout title="Import & export" subtitle="CSV and Excel files, mapped, previewed and versioned">
     <section class="card stack">
         <div>
             <h2>Import &amp; export</h2>
-            <p class="sub">Map fields, check every row, then import the valid ones.</p>
+            <p class="sub">Map fields, preview the exact changes, then commit as one version.</p>
         </div>
 
         <ol class="steps">
@@ -38,7 +51,8 @@
                 </label>
                 <p class="sub">
                     CSV, .xlsx or .xls, up to 10 MB, with columns for Question ID, Section, Question and Answer options
-                    (Priority is optional). An import adds and updates questions; questions that are not in the file are left as they are.
+                    (Priority is optional). Nothing is saved until you have reviewed every change in a dry run, and each
+                    import is kept as a version you can restore.
                 </p>
 
                 <div class="row">
@@ -77,6 +91,20 @@
                     <input type="hidden" name="template" value="{{ $templates->first() }}">
                 @endif
 
+                {{-- The base of the dry run's comparison; read from an export's file name (…-v12-…). --}}
+                <div class="measure">
+                    <label class="field">Exported from version
+                        <input name="base_version" type="number" min="1" max="{{ $highestBase }}" value="{{ $state['baseVersion'] }}" placeholder="Unknown">
+                    </label>
+                    <p class="sub">
+                        @if ($state['baseVersion'] !== null)
+                            Read from the file name.
+                        @endif
+                        Rows changed in the panel since this version are shown as conflicts, so an older file never undoes a newer
+                        change unseen. Leave it blank if you don't know.
+                    </p>
+                </div>
+
                 <div class="tablewrap">
                     <table class="data">
                         <thead>
@@ -112,27 +140,57 @@
                 @endif
 
                 <div class="row">
-                    <button class="btn primary" type="submit">Check rows</button>
+                    <button class="btn primary" type="submit">Run dry run</button>
                     <a class="btn" href="{{ route('questions.import.show') }}">Choose another file</a>
                 </div>
             </form>
         @elseif ($step === 3)
-            @php($importable = $counts['new'] + $counts['update'])
+            @php($base = $state['baseVersion'])
 
-            <div>
-                <h3>Checked {{ $state['name'] }}</h3>
-                <p class="sub">
-                    Nothing has been saved yet. Rows with errors will be skipped, and questions that are not in the file are left as they are.
-                </p>
+            <div class="spread">
+                <div>
+                    <h3>Dry run of {{ $state['name'] }}</h3>
+                    <p class="sub">Nothing has been saved. Review each change, then commit.</p>
+                </div>
+                {{-- What happens to questions missing from the file. A link, like the tiles, so it stays in the URL. --}}
+                <div class="seg" role="group" aria-label="Records missing from the file">
+                    @foreach ($modes as $key => $label)
+                        <a href="{{ route('questions.import.check', ['show' => $show, 'mode' => $key]) }}" @if ($mode === $key) aria-current="true" @endif>{{ $label }}</a>
+                    @endforeach
+                </div>
             </div>
+
+            @if ($base === null)
+                <p class="note">
+                    This file doesn't say which version it was exported from, so changes made in the panel since then can't be told
+                    apart from the file's: every difference is shown as a change, and none as a conflict.
+                    @if ($mode === 'replace')
+                        Replace retires every active question that isn't in the file.
+                    @endif
+                </p>
+            @else
+                <p class="sub">Compared with v{{ $base }}, the version this file was exported from.</p>
+            @endif
 
             <div class="tiles">
                 @foreach ($filters as $key => $label)
-                    <a class="tile" href="{{ route('questions.import.check', ['show' => $key]) }}" @if ($show === $key) aria-current="true" @endif>
+                    <a class="tile" href="{{ route('questions.import.check', ['show' => $key, 'mode' => $mode]) }}" @if ($show === $key) aria-current="true" @endif>
                         <b>{{ $counts[$key] }}</b><span>{{ $label }}</span>
                     </a>
                 @endforeach
             </div>
+
+            @if ($counts['conflict'])
+                <form method="POST" action="{{ route('questions.import.resolve') }}" class="row">
+                    @csrf
+                    <span class="sub">
+                        {{ count($useFile) }} of {{ $counts['conflict'] }} {{ Str::plural('conflict', $counts['conflict']) }} set to "Use file";
+                        the others keep the current value.
+                    </span>
+                    <button class="btn sm" type="submit" name="use" value="current">Keep current for all</button>
+                    <button class="btn sm" type="submit" name="use" value="file">Use file for all</button>
+                </form>
+            @endif
 
             @if ($leftOut || $ignoredColumns->isNotEmpty())
                 <p class="sub">
@@ -159,8 +217,9 @@
                     </thead>
                     <tbody>
                         @forelse ($rows as $row)
+                            @php($usesFile = in_array($row['line'], $useFile, true))
                             <tr>
-                                <td class="num">{{ $row['line'] }}</td>
+                                <td class="num">{{ $row['line'] ?? '—' }}</td>
                                 <td class="mono">{{ $row['code'] !== '' ? $row['code'] : '(blank)' }}</td>
                                 <td>{{ $row['section'] !== '' ? $row['section'] : '—' }}</td>
                                 <td class="q">
@@ -171,23 +230,58 @@
                                     @endif
                                 </td>
                                 <td>
-                                    <span @class(['pill', 'good' => $row['status'] === 'new', 'teal' => $row['status'] === 'update', 'bad' => $row['status'] === 'error'])>
-                                        {{ ['new' => 'New', 'update' => 'Update', 'error' => 'Error'][$row['status']] }}
-                                    </span>
+                                    <span @class(['pill', $results[$row['status']][1] => $results[$row['status']][1] !== ''])>{{ $results[$row['status']][0] }}</span>
                                 </td>
                                 <td>
-                                    @if ($row['status'] === 'error')
-                                        {{ implode(' ', $row['messages']) }} This row will be skipped.
-                                    @elseif ($row['status'] === 'new')
-                                        New question.{{ $row['generatedCode'] ? " ID {$row['code']} will be assigned." : '' }}
-                                    @else
-                                        Updates the existing question{{ $row['retired'] ? ', which stays retired' : '' }}.
+                                    <div class="detail">
+                                    @switch ($row['status'])
+                                        @case ('error')
+                                            <span>{{ implode(' ', $row['messages']) }} This row will be skipped.</span>
+                                            @break
+                                        @case ('new')
+                                            <span>New question.{{ $row['generatedCode'] ? " ID {$row['code']} will be assigned." : '' }}</span>
+                                            @break
+                                        @case ('changed')
+                                            @include('versions.diff', ['changes' => $row['changes']])
+                                            @if ($row['retired'])
+                                                <span class="sub">It stays retired.</span>
+                                            @endif
+                                            @break
+                                        @case ('conflict')
+                                            <span>Changed in the panel since v{{ $base }}, the version this file was exported from.</span>
+                                            @include('versions.diff', ['changes' => $row['changes']])
+                                            <form method="POST" action="{{ route('questions.import.resolve') }}" class="seg" role="group" aria-label="Resolve conflict for {{ $row['code'] }}">
+                                                @csrf
+                                                <input type="hidden" name="line" value="{{ $row['line'] }}">
+                                                <button type="submit" name="use" value="current" aria-pressed="{{ $usesFile ? 'false' : 'true' }}">Keep current</button>
+                                                <button type="submit" name="use" value="file" aria-pressed="{{ $usesFile ? 'true' : 'false' }}">Use file</button>
+                                            </form>
+                                            @break
+                                        @case ('missing')
+                                            <span>
+                                                @if ($row['addedSinceBase'])
+                                                    Added after v{{ $base }}, so it is kept.
+                                                @elseif ($mode === 'replace')
+                                                    Will be retired. It stays in history.
+                                                @else
+                                                    Kept as it is.
+                                                @endif
+                                            </span>
+                                            @break
+                                        @default
+                                            <span>No difference.</span>
+                                    @endswitch
+                                    @if ($row['keptNewer'])
+                                        <span class="sub">
+                                            The file has the older {{ Str::lower(implode(', ', $row['keptNewer'])) }}; the newer value from the panel is kept.
+                                        </span>
                                     @endif
+                                    </div>
                                 </td>
                             </tr>
                         @empty
                             <tr>
-                                <td colspan="6" class="empty">No rows match this filter.</td>
+                                <td colspan="6" class="empty">Nothing in this group.</td>
                             </tr>
                         @endforelse
                     </tbody>
@@ -196,19 +290,30 @@
 
             {{ $rows->links() }}
 
-            <form method="POST" action="{{ route('questions.import.save') }}" class="row">
+            <form method="POST" action="{{ route('questions.import.save') }}" class="row"
+                  @if ($retiring) data-confirm="Retire {{ $retiring }} {{ Str::plural('question', $retiring) }} that {{ $retiring === 1 ? 'is' : 'are' }} not in the file? Earlier versions keep {{ $retiring === 1 ? 'it' : 'them' }}." @endif>
                 @csrf
-                <button class="btn primary" type="submit" @disabled($importable === 0)>Import {{ $importable }} {{ Str::plural('row', $importable) }}</button>
+                {{-- The version this dry run was drawn at: the commit is refused if the bank has moved on. --}}
+                <input type="hidden" name="checked_version" value="{{ $checkedVersion }}">
+                <input type="hidden" name="mode" value="{{ $mode }}">
+                <button class="btn primary" type="submit" @disabled($commitCount === 0)>
+                    Commit {{ $commitCount }} {{ Str::plural('change', $commitCount) }} as v{{ $nextVersion }}
+                </button>
                 <a class="btn" href="{{ route('questions.import.map') }}">Back to mapping</a>
                 @if ($counts['error'])
                     <span class="sub">{{ $counts['error'] }} {{ Str::plural('row', $counts['error']) }} with errors will be skipped.</span>
                 @endif
             </form>
         @else
+            @php($kept = $result['conflictsKept'])
+
             <div>
-                <h3>Import finished</h3>
+                <h3>Import committed as v{{ $result['version'] }}</h3>
                 <p class="sub">
-                    {{ $result['created'] }} new and {{ $result['updated'] }} updated from {{ $result['file'] }}.
+                    {{ $result['created'] }} new, {{ $result['updated'] }} changed, {{ $result['retired'] }} retired, from {{ $result['file'] }}.
+                    @if ($kept)
+                        {{ $kept }} {{ Str::plural('conflict', $kept) }} kept as the current value.
+                    @endif
                     @if ($result['skippedCount'])
                         {{ $result['skippedCount'] }} {{ Str::plural('row', $result['skippedCount']) }} skipped because of errors.
                     @endif
@@ -230,7 +335,8 @@
             @endif
 
             <div class="row">
-                <a class="btn primary" href="{{ route('questions.index') }}">See questions</a>
+                <a class="btn primary" href="{{ route('versions.show', $result['versionId']) }}">See version history</a>
+                <a class="btn" href="{{ route('questions.index') }}">See questions</a>
                 <a class="btn" href="{{ route('questions.import.show') }}">Import another file</a>
             </div>
         @endif

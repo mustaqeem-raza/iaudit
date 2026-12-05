@@ -8,10 +8,11 @@ use App\Models\CategoryIaudit;
 use App\Models\DepartmentIaudit;
 use App\Models\HeadingIaudit;
 use App\Models\QuestionIaudit;
+use App\Models\QuestionVersionIaudit;
 use App\Services\QuestionReferenceData;
+use App\Services\QuestionVersionService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\View\View;
 use Maatwebsite\Excel\Facades\Excel;
@@ -25,8 +26,11 @@ use Throwable;
  * Each action is a plain form post that redirects with a flash message.
  * - Delete hides the row (QuestionIaudit uses SoftDeletes) and is refused
  *   for a question that has answers: retire it instead.
- * - Export (Week 2) downloads the question set as CSV or Excel; the import
- *   only adds and updates, so it never undoes a retire or delete made here.
+ * - Every write runs inside QuestionVersionService::record() (Week 3), which
+ *   keeps it as a version that can be compared and restored on /versions. A
+ *   save that changes nothing makes no version.
+ * - Export (Week 2) downloads the question set as CSV or Excel, named after
+ *   the version it holds.
  */
 class QuestionController extends Controller
 {
@@ -79,19 +83,23 @@ class QuestionController extends Controller
     public function store(QuestionRequest $request): RedirectResponse
     {
         try {
-            $question = DB::transaction(function () use ($request) {
-                $references = new QuestionReferenceData();
-                $template = $request->validated('template');
+            [$question, $version] = app(QuestionVersionService::class)->record(
+                'create',
+                fn (QuestionIaudit $question) => "Added {$question->displayCode()}",
+                function () use ($request) {
+                    $references = new QuestionReferenceData();
+                    $template = $request->validated('template');
 
-                return QuestionIaudit::create($this->editableFields($request, $references) + [
-                    'question_id' => $references->nextQuestionId(),
-                    'template'    => $template,
-                    'short_code'  => $references->nextScreenCode($template),
-                    'row_type'    => 'question',
-                    'ordinal'     => $references->nextOrdinal($template),
-                    'is_active'   => true,
-                ]);
-            });
+                    return QuestionIaudit::create($this->editableFields($request, $references) + [
+                        'question_id' => $references->nextQuestionId(),
+                        'template'    => $template,
+                        'short_code'  => $references->nextScreenCode($template),
+                        'row_type'    => 'question',
+                        'ordinal'     => $references->nextOrdinal($template),
+                        'is_active'   => true,
+                    ]);
+                }
+            );
         } catch (Throwable $e) {
             Log::error('Question create failed', ['exception' => $e]);
 
@@ -99,7 +107,7 @@ class QuestionController extends Controller
         }
 
         return redirect()->route('questions.index')
-            ->with('success', "Question {$question->displayCode()} added.");
+            ->with('success', "Question {$question->displayCode()} added." . $this->savedAs($version));
     }
 
     public function edit(int $id): View
@@ -112,11 +120,15 @@ class QuestionController extends Controller
         $question = QuestionIaudit::questionRows()->findOrFail($id);
 
         try {
-            $changed = DB::transaction(function () use ($request, $question) {
-                $question->fill($this->editableFields($request, new QuestionReferenceData()));
+            [$changed, $version] = app(QuestionVersionService::class)->record(
+                'edit',
+                "Edited {$question->displayCode()}",
+                function () use ($request, $question) {
+                    $question->fill($this->editableFields($request, new QuestionReferenceData()));
 
-                return $question->isDirty() && $question->save();
-            });
+                    return $question->isDirty() && $question->save();
+                }
+            );
         } catch (Throwable $e) {
             Log::error('Question update failed', ['question_id' => $id, 'exception' => $e]);
 
@@ -124,7 +136,7 @@ class QuestionController extends Controller
         }
 
         return redirect()->route('questions.index')->with('success', $changed
-            ? "Question {$question->displayCode()} saved."
+            ? "Question {$question->displayCode()} saved." . $this->savedAs($version)
             : "No changes to question {$question->displayCode()}.");
     }
 
@@ -142,19 +154,26 @@ class QuestionController extends Controller
      * Downloads the live question set (active and retired; hidden questions
      * are left out) in a format from QuestionExport::FORMATS. The columns are
      * the import's field labels, so the file can be edited and imported back.
+     *
+     * The file is named after the version it holds, read before the rows are.
+     * Before the first version it is v1: the first change records this same
+     * state as v1.
      */
     public function export(string $format): BinaryFileResponse
     {
+        $version = max(app(QuestionVersionService::class)->latestNumber(), 1);
+
         return Excel::download(
             new QuestionExport(),
-            'iaudit-questions-' . now()->format('Y-m-d') . '.' . $format,
+            QuestionExport::fileName($version, $format),
             QuestionExport::WRITER_TYPES[$format]
         );
     }
 
     /**
      * Hides the question (soft delete). Its row, id and report text stay, so a
-     * phone that cached it can still submit and the id is never reused.
+     * phone that cached it can still submit and the id is never reused. The
+     * version before the delete still holds it, so a restore can bring it back.
      */
     public function destroy(int $id): RedirectResponse
     {
@@ -164,9 +183,19 @@ class QuestionController extends Controller
             return back()->with('error', "Question {$question->displayCode()} has answers, so it can't be deleted. Retire it instead.");
         }
 
-        $question->delete();
+        try {
+            [, $version] = app(QuestionVersionService::class)->record(
+                'delete',
+                "Deleted {$question->displayCode()}",
+                fn () => $question->delete()
+            );
+        } catch (Throwable $e) {
+            Log::error('Question delete failed', ['question_id' => $id, 'exception' => $e]);
 
-        return back()->with('success', "Question {$question->displayCode()} deleted.");
+            return back()->with('error', 'The question could not be deleted. Please try again.');
+        }
+
+        return back()->with('success', "Question {$question->displayCode()} deleted." . $this->savedAs($version));
     }
 
     /** The add and edit pages share one form. */
@@ -202,8 +231,26 @@ class QuestionController extends Controller
     private function setActive(int $id, bool $active): RedirectResponse
     {
         $question = QuestionIaudit::questionRows()->findOrFail($id);
-        $question->update(['is_active' => $active]);
+        $verb = $active ? 'reactivated' : 'retired';
 
-        return back()->with('success', "Question {$question->displayCode()} " . ($active ? 'reactivated.' : 'retired.'));
+        try {
+            [, $version] = app(QuestionVersionService::class)->record(
+                $active ? 'reactivate' : 'retire',
+                ucfirst($verb) . " {$question->displayCode()}",
+                fn () => $question->update(['is_active' => $active])
+            );
+        } catch (Throwable $e) {
+            Log::error("Question {$verb} failed", ['question_id' => $id, 'exception' => $e]);
+
+            return back()->with('error', 'The question could not be ' . $verb . '. Please try again.');
+        }
+
+        return back()->with('success', "Question {$question->displayCode()} {$verb}." . $this->savedAs($version));
+    }
+
+    /** " Saved as v13." for a flash message, or nothing when no version was made. */
+    private function savedAs(?QuestionVersionIaudit $version): string
+    {
+        return $version ? " Saved as v{$version->number}." : '';
     }
 }

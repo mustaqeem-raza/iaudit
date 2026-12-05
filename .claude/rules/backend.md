@@ -65,12 +65,13 @@ These add backend specifics to the principles in `CLAUDE.md`. They describe what
 - Change the schema only when the task requires it.
 - Follow the `2026_08_29_*` migrations: an anonymous class, additive columns that are nullable or safely defaulted, a comment saying why, a working `down()`, and a file named `add_<x>_to_<table>_table`.
 - A foreign key declared in a migration is not necessarily enforced. Legacy ids are `int unsigned`, reference keys are signed `bigint`, and some production tables were MyISAM. Check `SHOW CREATE TABLE` before relying on a constraint.
-- Reference primary keys are hand-assigned (`max() + 1`). Question, department, heading, subheading and category ids and name lookups go through `App\Services\QuestionReferenceData`, shared by the importer and the admin question form; use one instance per import run or request. That is not safe for two runs at the same moment.
+- Reference primary keys are hand-assigned (`max() + 1`). Question, department, heading, subheading and category ids and name lookups go through `App\Services\QuestionReferenceData`, shared by the importer and the admin question form; use one instance per import run or request. On its own that is not safe for two runs at the same moment; the panel's writes run inside `QuestionVersionService::record()`, whose lock makes them take turns.
 - Index a new column that is used in `where`, a join or ordering.
 
 ## Transactions and errors
 
 - Wrap multi-table writes in a transaction. `submitAudit` uses `DB::beginTransaction()`, `commit()` and `rollBack()` in a try/catch. Excel imports are already wrapped by `config/excel.php` (`transactions.handler` is `db`).
+- A write to the question bank from the panel goes through `QuestionVersionService::record()` (see "Version history"), which is its transaction. Don't wrap it in `DB::transaction`.
 - Catch `Throwable`, log with context (`Log::error('…', ['exception' => $e])`), and give the user a generic message. Don't show exception or upstream response text; the `abort(502, …)` in `renderPdf` does, and it is not a pattern to copy.
 - A stored file is not rolled back with the transaction. Store it after the commit, or delete it on failure.
 
@@ -89,16 +90,25 @@ These add backend specifics to the principles in `CLAUDE.md`. They describe what
 
 ## Excel imports
 
-- Admin import (Week 2): `ExcelImportController` runs `App\Imports\QuestionFileImport` in steps (upload, map, check, save) for any CSV or Excel file.
+- Admin import (Weeks 2 and 3): `ExcelImportController` runs `App\Imports\QuestionFileImport` in steps (upload, map, dry run, commit) for any CSV or Excel file.
   - It reads one sheet with `Excel::toArray`, picked by position: the workbook's marker-row sheet, otherwise the first sheet.
-  - The session holds the stored file's path and the mapping, never the rows. Each step reads the file again.
-  - It matches `[template, short_code]` so each `question_id` stays stable. It only adds and updates: nothing is retired, hidden or deleted, and a row with an error changes nothing.
+  - The session holds the stored file's path, the mapping, the version the file was exported from (`baseVersion`) and the conflict rows set to "Use file", never the rows. Each step reads the file again. Merge/Replace is a query parameter, like the row filter.
+  - It matches `[template, short_code]`, ignoring case as the unique index does, so each `question_id` stays stable.
+  - Step 3 is a dry run (`check()`): each row is new, changed, conflict, unchanged or error, with before/after values, plus the "Not in file" rows. It compares three ways: the file, the live question, and the bank at the file's version (read from the export's file name, `QuestionExport::versionInFileName()`). A field the file didn't edit never undoes a newer change; a field changed in both is a conflict the admin resolves.
+  - The commit (`save()`) runs inside `QuestionVersionService::record()` as one version, with the version the dry run was drawn at; if the bank moved on, it is refused. It adds and updates; "Replace" retires active questions missing from the file. Nothing is deleted, and a row with an error or no change is not written.
   - Its fields are exactly the prototype's (Question ID, Section, Question, Answer options, Priority). It writes those to `questions_iaudit` and nothing else; a new question has no heading, subheading or category until edited. Add a column only when the client asks.
   - The export (`App\Exports\QuestionExport`) writes the prototype's columns; each heading is a synonym of an import field, so an export imports back unchanged.
   - Read the class docblocks before changing it.
-- Switched off: `QuestionWorkbookImport` → `QuestionDataSheetImport`, the full workbook import used until Week 2 (it also retired or hid questions missing from the sheet). Kept in case the client wants it back; nothing calls it. `docs/database-management-progress.md` (Week 2) says how to reconnect it.
+- Switched off: `QuestionWorkbookImport` → `QuestionDataSheetImport`, the full workbook import used until Week 2 (it also retired or hid questions missing from the sheet). Kept in case the client wants it back; nothing calls it. `docs/database-management-progress.md` (Week 2) says how to reconnect it, inside `QuestionVersionService::record()`.
 - Seeders: `WorkbookImport` and the per-sheet `ToModel` importers. No controller calls them.
 - Heading keys are slugged (`config/excel.php`), so the `Short_Code` column arrives as `short_code`.
+
+## Version history
+
+- `App\Services\QuestionVersionService` keeps every change to the question bank as a version (Week 3): `question_versions_iaudit` (one row per version, `number` is the "v12") and `question_version_items_iaudit` (each question a version changed, with its state before and after).
+- Every panel write to `questions_iaudit` goes through `record($action, $note, fn () => …)`: the question form, retire, reactivate, delete, the import commit and restore. It locks the latest version first, then reads the bank, so it must be the outermost transaction. A new writer must use it too, or its change is missing from history.
+- Only the fields the panel edits are versioned (`QuestionVersionService::FIELDS`): section, heading, subheading, category, wording, answer options, priority, status, plus hidden or not. Report text, criteria, templates and the other workbook columns are not.
+- A restore never removes a row: a question that isn't in the restored version is hidden when it has no answers and retired when it has. A restore is itself a new version.
 
 ## Not in use
 
