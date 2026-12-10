@@ -15,7 +15,7 @@ Last updated: 2026-12-10.
 Outside the repo, in `C:\Users\musta\OneDrive\Desktop\iAudit\Revamp\`:
 
 - `iAudit_Database_Management_Estimate.pdf`: the four-week delivery plan (22 November 2026, prepared for Graham Hobson).
-- `iAudit Database Management.html`: the clickable prototype. The admin panel's look comes from it.
+- `iAudit_Revamp.html`: the clickable prototype (page title "iAudit Database Management"; called `iAudit Database Management.html` before 2026-12-11). The admin panel's look comes from it.
 - `iAudit_Database_Management.docx`: the proposal (Option A integrated module, Option B standalone portal).
 
 ## Summary
@@ -25,7 +25,7 @@ Outside the repo, in `C:\Users\musta\OneDrive\Desktop\iAudit\Revamp\`:
 | 1 | Administration module and question management | **Done** (2026-11-28), commit `2bd6a9c` | Questions are created, edited and retired on screen ✔ |
 | 2 | Import and export engine | **Done** (2026-11-29), commit `c3c78f6` | A file is uploaded, mapped, validated and exported ✔ |
 | 3 | Import preview, version control and rollback | **Done** (2026-12-05), commit `ee58691` | An import is previewed, committed and rolled back ✔ |
-| 4 | Audit trail, access control, testing and release | **Built and verified locally** (2026-12-10), not committed; client testing and the production release open. Plan: [week-4-plan.md](week-4-plan.md) | The complete module is live, tested and handed over (open) |
+| 4 | Audit trail, access control, testing and release | **Built and verified locally** (2026-12-10), commit `606e3af` (2026-12-11); client testing and the production release open. Plan: [week-4-plan.md](week-4-plan.md) | The complete module is live, tested and handed over (open) |
 
 ## Week 1: administration module and question management ✔
 
@@ -208,7 +208,7 @@ Known limits carried into Week 4:
 
 ## Week 4: audit trail, access control, testing and release (built; client testing and release open)
 
-Planned and approved on 2026-12-05; the roles design was revised on 2026-12-10, and Week 4 was built and verified locally the same day (not committed yet). The plan and the findings behind it are in [week-4-plan.md](week-4-plan.md); the guide for the client's Administrators and Directors is [admin-guide.md](admin-guide.md).
+Planned and approved on 2026-12-05; the roles design was revised on 2026-12-10, and Week 4 was built and verified locally the same day. Committed on 2026-12-11 (`606e3af`). The plan and the findings behind it are in [week-4-plan.md](week-4-plan.md); the guide for the client's Administrators and Directors is [admin-guide.md](admin-guide.md).
 
 - [x] **Audit trail:** user, time, action, record, and before and after values.
   - Its own table, `audit_trail_iaudit`. `QuestionVersionService::storeVersion()` writes it in the same transaction as each version, from the before and after states it already computes (`storeTrail()`).
@@ -278,7 +278,7 @@ Found while building:
   | `iaudit.director@example.com` | ipm consultant (as user 2) | Director |
   | `iaudit.consultant@example.com` | ipm consultant (as user 2) | IPM Consultant |
 
-  `iaudit.director@example.com` was the ship test account (`iaudit.ship@example.com`), converted, because a ship account can't hold an iAudit role. `iaudit.administrator@example.com` is the former `test@example.com` (1760, renamed; its password, API tokens and 7 local audits kept); the separate Test Administrator (1761) was removed, so its two "Role changed" trail rows show "User #1761". Never set these up on production.
+  `iaudit.director@example.com` was the ship test account (`iaudit.ship@example.com`), converted, because a ship account can't hold an iAudit role. `iaudit.administrator@example.com` is the former `test@example.com` (1760, renamed; its password, API tokens and 7 local audits kept); the separate Test Administrator (1761) was removed, so its two "Role changed" trail rows show "User #1761". 1760 is named "Test Administrator" since 2026-12-11. Never set these up on production.
 - **Locally there are no legacy questions** (313 templated), so v1 returns empty departments here; its filter was tested with temporary legacy rows inside the rolled-back transaction.
 - ~~**Registration is open but fails today.**~~ Removed on 2026-12-10: every user already has a Nutrastat account.
 - **In the other system, roles barely control anything** (checked 2026-12-10). Apart from administrator, each role grants only "view backend". Access is given per user, often per record (166,514 rows such as "read ship Amadea"). That is why iAudit keeps its own roles and only reads theirs.
@@ -350,25 +350,33 @@ Found while building:
 | 2026-12-11 | **The Overview's feature list (Available / Coming soon) is removed,** with `weeks_done` and `capabilities` in config and its CSS. The Overview keeps the live numbers and its links. | Project owner |
 | 2026-12-11 | **Submitted audits and their reports are for Administrators only, for now:** a new `view-audits` permission (not in the prototype) on the Audits list, the HTML and PDF reports, the download and the static report. The list moved inside the login group, so guests can no longer open it. To be confirmed with the client (open question 9). | Project owner |
 | 2026-12-11 | **`/dashboard` sends each user to the first page they may open:** Audits for Administrators, the Overview for Directors and IPM Consultants, otherwise a "No access yet" page in the app layout, so Log out stays reachable (the 403 page has no Log out). | Developer |
+| 2026-12-11 | **Long dropdowns are searchable: you type inside the dropdown.** Any `<select>` with 6 or more choices becomes a text box that lists the matching choices: Person, Section, Heading, Subheading, the section filter and the import's column mapping today. Short lists (Yes/No, Priority, Status, Role, Template) stay native. Plain script in the layout, no library; the real select stays in the form, so nothing sent or validated changes. | Project owner |
+| 2026-12-11 | **The Person list keeps only Nutrastat staff without a role** (16 of 1,741 accounts locally), as decided on 2026-12-10. Ship (1,513) and head-office (208) logins can't hold a role. | Project owner |
 
 ## Open questions for the client
 
 1. **Which question endpoint does the live mobile app call, v1 or v2?**
    - v1 can't see imported questions, and still sends retired ones.
    - Since Week 4 both endpoints leave out retired questions, so "the app receives only active questions" no longer depends on the answer. The answer still decides whether the app sees imported questions.
+   - **It decides whether the module reaches the phones at all** (found on 2026-12-11, comparing with the delivery plan). A question added on screen or from a file has a template and no `reference_id`, so v1 never sends it, and the plan excludes mobile app changes.
+   - It can be checked before asking: look for `/api/v2/questions` in the production access log.
 2. **Is hiding a deleted question acceptable as "permanently delete"?** Removing the row would reject audits from phones that cached it.
+   - The delivery plan and the prototype point to yes (2026-12-11). The plan says answered questions are retired, not deleted. The prototype's Delete keeps the question in earlier versions ("v(n-1) still holds it"), where a restore brings it back; hiding does the same. To be closed once confirmed.
 3. **Should questions added on screen appear in the PDF report?**
    - The report is hand-built HTML, so new questions don't show in it.
    - Changing that is outside the four-week plan.
+   - Neither the plan nor the prototype mentions the report. Say so before client testing: a question added on screen and answered in an audit is missing from that audit's PDF.
 4. **When should `APP_NAME=iAudit` be set on the server?**
    - It sets the browser tab title.
    - Changing it signs every user out once.
 5. **Which columns should the import and export add beyond the prototype's?**
    - Today a file can't change heading, subheading, category, report text, text blocks, criteria, templates, or the workbook's other columns (ordinal, responsibility, consultant remark, the VSP fields and point loss).
    - Point loss matters most: the PDF adds it up, and a question added from a file has none.
+   - The delivery plan's scope note says "Templates, criteria and report text stay in the import" (checked 2026-12-11). No import writes them today: the panel import takes only the prototype's columns, and the full-workbook import is switched off. So nothing in the panel can change them. Either reconnect the full-workbook import (see Week 2) or have the client agree in writing that they stay frozen.
 6. **Should the current workbook get an Answer options column?**
    - Every import needs one, as in the prototype, so the workbook can't be imported as it is.
    - The alternative is to bring back the old full-workbook import, which is kept in the code, switched off.
+   - The delivery plan's Week 2 promises upload of "the current workbook format", while the prototype makes Answer options required. The two conflict, and client testing will likely meet it first.
 7. **Are the production `*_iaudit` tables InnoDB?**
    - The old dump in `public/sql/iaudit.sql` shows them as MyISAM; locally they are InnoDB.
    - On MyISAM a failed import or restore can't roll back, and could leave half its changes without a version.
@@ -377,9 +385,13 @@ Found while building:
    - Since 2026-12-10, iAudit's Administrators are the holders of that role, so it decides who runs database management.
    - In the local copy one account holds it (user 1), last logged in on 2025-06-19. If that account is unused on production, the client must give the role to a real person first.
    - Those Administrators then give the Director and IPM Consultant roles on the Access page.
+   - A hint only: the prototype's sample data shows Graham Hobson as Director, so someone else may need the `administrator` role. The query under Release state decides.
 9. **Who should see submitted audits and their reports?**
    - Since 2026-12-11 only Administrators can (the `view-audits` permission). Before, every logged-in user could open every audit and report, ship and head-office accounts included, other companies' audits too.
    - Options for the client: Directors and IPM Consultants as well (a role change in `config/database-management.php`), or ship and head-office users seeing only their own ship's or company's audits (new work: a filter by ship, fleet or company).
+10. **Can two departures from the prototype's roles stay?** The delivery plan says "Roles and permissions are fixed as in the prototype".
+    - The `view-audits` permission (Administrators only) is not in the prototype; see question 9.
+    - The prototype shows the Access page's permission table to every role. Since 2026-12-11 only Administrators can open it.
 
 ## Known issues (not fixed; see CLAUDE.md)
 
@@ -396,8 +408,9 @@ Found while building:
   - the admin panel redesign (commit `d2a61c9`);
   - Week 1: question management, the plain-HTML cleanup, error pages, the `/` redirect, the Overview page and this file (commit `2bd6a9c`);
   - Week 2: the import and export engine, the Overview for admin users, the switched-off old import (commit `c3c78f6`);
-  - Week 3: version history, the dry run, restore, and this file's Week 3 updates (commit `ee58691`).
-- **Not committed yet:** Week 4 (code, two migrations, views, `docs/week-4-plan.md`, `docs/admin-guide.md`) and this file's Week 4 updates.
+  - Week 3: version history, the dry run, restore, and this file's Week 3 updates (commit `ee58691`);
+  - Week 4: the audit trail, roles and access, the v1 filter, `/dashboard`, `view-audits`, `docs/week-4-plan.md` and `docs/admin-guide.md` (commit `606e3af`).
+- **Not committed yet:** the searchable dropdowns of 2026-12-11 (`layouts/app.blade.php`, `admin.css` section 16 and their doc lines), and this file's updates since `606e3af`.
 - **Deploying Week 1:**
   1. Run `php artisan migrate`. There are two additive migrations; the answer-wording backfill is included.
   2. Run `php artisan view:clear` and `php artisan config:clear`.
@@ -465,3 +478,6 @@ Found while building:
 - **2026-12-10** Registration removed (routes, controller, page, test). Local test logins set up, one per iAudit role: `iaudit.administrator@`, `iaudit.director@` and `iaudit.consultant@example.com`.
 - **2026-12-11** Access page limited to Administrators (route, sidebar and the Overview link). The three local test logins all use the password `password`.
 - **2026-12-11** Overview's feature list removed (with `weeks_done`, `capabilities` and the `.features` CSS). Audits and reports limited to Administrators (`view-audits`; `/audits` moved inside the login group). `/dashboard` now leads each user to Audits, the Overview or a new "No access yet" page (`DashboardController`, `no-access.blade.php`). Checked: a role-by-role run (17 checks) and the Week 4 end-to-end run updated to the current rules (64 checks), tables and both API responses unchanged.
+- **2026-12-11** Long dropdowns made searchable (any `<select>` with 6+ choices; script in `layouts/app.blade.php`, CSS section 16 "Searchable dropdown"). Checked in headless Chromium on the real pages (24 checks: typing, every-word matching, arrow keys, Enter, Escape, "No matches", grouped Subheading, required Person, the read-only form, the import mapping inside its table), with screenshots in light and dark; the server-side Week 4 run still passes (64 checks), tables unchanged.
+- **2026-12-11** Prototype (`iAudit_Revamp.html`) and delivery plan compared with the build: the screens match. Open questions 1, 2, 3, 5, 6 and 8 updated with what the plan and the prototype say, and question 10 added. Week 4 recorded as committed (`606e3af`). The prototype's file name corrected here, in `.claude/rules/frontend.md` and in `admin.css`.
+- **2026-12-11** Local clean-up (local database only) of the reverted shared-roles approach: the six `iaudit …` rows in the shared `roles` table, their two `model_has_roles` rows (on the Test IPM Consultant) and the orphan `migrations` record for `2026_12_10_000001` were removed; `roles` now matches the pre-Week-4 snapshot exactly. The Administrator test login (1760) is named "Test Administrator". The three test logins keep their roles.

@@ -10,7 +10,7 @@ For the Administrators and Directors who look after the audit question bank in t
 - **A role stops working when the person is no longer staff.** If their role in the main Nutrastat system is removed, their iAudit role has no effect from their next click. The Access page marks such rows.
 - **Nobody can change or remove their own role.**
 - **Without a role**, the Database management section is hidden.
-- **Submitted audits and their reports are for Administrators only, for now,** until the client says who else should see them.
+- **Submitted audits and their reports are for Administrators only, for now,** until it is agreed who else should see them.
 - **After signing in**, Administrators land on Audits, Directors and IPM Consultants on the Overview, and anyone else on a "No access yet" page that still lets them log out.
 
 ## The roles
@@ -90,6 +90,11 @@ Who changed what, newest first: when, who, the action, the question code (or fil
   - **remove** a role with **Remove**.
 - Nutrastat administrators are listed with a "From Nutrastat" label and can't be changed here.
 - Every give, change and remove is recorded in the audit trail.
+- **Why the Person list is short.** It holds only Nutrastat staff who can still be given a role. Ship and head-office logins, which make up most accounts, can't hold a role. The Nutrastat administrators and anyone who already has a role are left out too (they are in the table instead). That leaves a handful of people.
+
+### Searching long lists
+
+Any dropdown with six or more choices (Person, Section, Heading, Subheading, the section filter, the import's column mapping) can be searched: click it and type part of a name, using any words in any order. Then pick with the mouse, or with the arrow keys and Enter. Escape puts back the previous choice.
 
 ## What the mobile app receives
 

@@ -11,7 +11,7 @@ These add frontend specifics to the principles in `CLAUDE.md`. Keep existing cla
 
 ## Stack
 
-- Admin views are plain HTML in Blade, styled by one hand-written stylesheet, `public/css/admin.css`. Its look and class names come from the approved mockup (`Revamp/iAudit Database Management.html`, outside the repo). A page should read like the mockup's HTML.
+- Admin views are plain HTML in Blade, styled by one hand-written stylesheet, `public/css/admin.css`. Its look and class names come from the approved mockup (`Revamp/iAudit_Revamp.html`, outside the repo). A page should read like the mockup's HTML.
 - No Tailwind, Alpine, axios, jQuery or DataTables, and no build step: no Vite, no npm scripts, no `resources/js` or `resources/css`. Don't add a CSS framework or a JS library.
 - Fonts are Inter (body) and Space Grotesk (headings), loaded from Google Fonts in `layouts/head.blade.php`.
 
@@ -62,6 +62,10 @@ Don't write Blade components with props or slots (`resources/views/components` i
 - Import: `<ol class="steps">` of `li.step` (`.on` with `aria-current="step"`, `.done`); `.drop` (the start box); `.tiles` of `a.tile` filter links (`aria-current="true"` on the one shown); `.seg`, a two-way toggle of links (`aria-current="true"`) or of one form's two submit buttons (`aria-pressed="true"`); `.detail` stacks the Dry run's Detail cell.
 - Versions: `.vlayout` (list left, detail right; one column on small screens), `.vlist` of `a.vitem` (`aria-current="true"` on the one shown), `.dlist` of `.dli` (one line per question a restore changes). Before/after values are `@include('versions.diff', ['changes' => …])`, a `.diff` of `<del>` and `<ins>`, shared with the import's Dry run step.
 - Audit trail: `<nav class="chips">` of `a.chip` filter links (`aria-current="true"` on the one shown).
+- Searchable dropdown (built by the layout script, never written in a page):
+  - `div.combo` holds `input.combo-input` and the hidden select;
+  - `ul.combo-list` holds `li[role=option]`, with `.is-current` on the chosen one and `aria-selected` on the highlighted one;
+  - it also holds `li.combo-group` (optgroup headers) and `li.combo-empty`.
 - Paging: `{{ $paginator->links() }}` renders `resources/views/pagination.blade.php` ("Showing 1 to 15 of 80" and the page numbers; set in `AppServiceProvider`). Pages don't write their own count line.
 - Colours, fonts and corner radii are CSS variables at the top of `admin.css` (one dark-mode block follows the system setting). Use a variable, never a raw value, in new rules. Add a class to `admin.css` rather than an inline `style`. The file starts with a contents list; put new rules in the matching section.
 
@@ -85,7 +89,15 @@ Don't write Blade components with props or slots (`resources/views/components` i
 
 ## JavaScript
 
-- The only script is in `layouts/app.blade.php`: it shows the confirm box for any form with `data-confirm`. Pages have none.
+- The only script is in `layouts/app.blade.php`. Pages have none. It does two things:
+  - it shows the confirm box for any form with `data-confirm`;
+  - it makes every long `<select>` searchable (since 2026-12-11).
+- How the searchable dropdown works:
+  - A select with `MIN_OPTIONS` (6) choices or more gets a text box (`role=combobox`) listing the choices that contain every typed word, with arrow keys, Enter and Escape.
+  - The real select stays in the form, hidden, so the value sent and server validation don't change. `required` moves to the text box.
+  - A required select's empty first option becomes the placeholder; a non-required one's ("All sections") stays a choice.
+  - Pages write plain `<select>`s and need nothing more. Shorter lists stay native.
+  - The list is appended to `<body>` with `position: fixed`, so a `.tablewrap` can't clip it.
 - If a page truly needs more, write a small inline vanilla `<script>` at the end of that page and say why in a comment. Don't add a library.
 - The panel has no AJAX: every action is a form post followed by a redirect and a flash message.
 

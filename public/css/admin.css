@@ -2,7 +2,7 @@
  * iAudit admin panel styles.
  *
  * One plain stylesheet, no build step: edit and reload. The look and class
- * names come from the approved mockup (Revamp/iAudit Database Management.html),
+ * names come from the approved mockup (Revamp/iAudit_Revamp.html),
  * so Blade pages read like the mockup's HTML.
  *
  * Contents
@@ -21,7 +21,8 @@
  *  13. Import        steps, start box, result tiles, two-way toggle
  *  14. Versions      version list, compare panel, before/after values
  *  15. Audit trail   action filter chips
- *  16. Small screens
+ *  16. Searchable dropdown  long <select>s, enhanced by the layout's script
+ *  17. Small screens
  *
  * Rules: use the tokens below, never a raw colour. Add a class here rather
  * than an inline style.
@@ -482,7 +483,48 @@ table.data tr.retired td { opacity: .6; }
 .chip:hover { background: var(--surface2); }
 .chip[aria-current="true"] { border-color: var(--teal); background: var(--teal-bg); color: var(--teal-text); }
 
-/* 16. Small screens -------------------------------------------------------- */
+/* 16. Searchable dropdown -------------------------------------------------- */
+/* A <select> with 6+ choices is enhanced by the script in layouts/app.blade.php:
+   <div class="combo"><input class="combo-input" role="combobox"><select hidden></div>,
+   and a <ul class="combo-list"> at the end of <body>, placed under the input. */
+.combo { position: relative; display: inline-block; min-width: 14rem; }
+.field > .combo { display: block; min-width: 0; }
+.combo > .combo-input { width: 100%; padding-right: 30px; font-size: 14px; font-weight: 400; }
+/* The caret, as a native select draws it */
+.combo::after {
+    content: "";
+    position: absolute;
+    top: 50%;
+    right: 12px;
+    margin-top: -2px;
+    border: 5px solid transparent;
+    border-top-color: var(--muted);
+    border-bottom: 0;
+    pointer-events: none;
+}
+
+/* The list: fixed, so a .tablewrap can't clip it; above the cards and the sidebar */
+.combo-list {
+    position: fixed;
+    z-index: 10;
+    max-height: 16rem;
+    overflow-y: auto;
+    margin: 0;
+    padding: 4px;
+    list-style: none;
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: var(--radius-control);
+    box-shadow: var(--shadow);
+}
+.combo-list [role="option"] { padding: 6px 10px; border-radius: var(--radius-mark); cursor: pointer; }
+.combo-list [role="option"]:hover,
+.combo-list [aria-selected="true"] { background: var(--surface2); }    /* the one Enter picks */
+.combo-list .is-current { color: var(--teal-text); font-weight: 600; }  /* the chosen value */
+.combo-group { margin: 6px 10px 2px; color: var(--muted); font-size: 11px; font-weight: 600; letter-spacing: .05em; text-transform: uppercase; }
+.combo-empty { padding: 6px 10px; color: var(--muted); }
+
+/* 17. Small screens -------------------------------------------------------- */
 @media (max-width: 900px) {
     .shell { grid-template-columns: minmax(0, 1fr); }
     .side { position: static; flex-direction: row; align-items: center; gap: 10px; padding: 10px; overflow-x: auto; }
