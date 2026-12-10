@@ -1,8 +1,14 @@
-{{-- Add and edit share this form. $question->exists tells them apart. --}}
-@php($editing = $question->exists)
+{{--
+    Add and edit share this form. $question->exists tells them apart. Without edit-questions
+    the edit page is read only: the fields are disabled and there is no Save.
+--}}
+@php
+    $editing = $question->exists;
+    $readOnly = $editing && Auth::user()->cannot('edit-questions');
+@endphp
 
 <x-app-layout
-    :title="$editing ? 'Edit question ' . $question->displayCode() : 'Add question'"
+    :title="$editing ? ($readOnly ? 'Question ' : 'Edit question ') . $question->displayCode() : 'Add question'"
     :subtitle="$editing ? 'Each save is kept as a version you can restore' : 'A code such as NEW001 is assigned when you save'">
 
     <section class="card">
@@ -13,6 +19,11 @@
                 @method('PUT')
             @endif
 
+            @if ($readOnly)
+                <p class="sub">{{ Gate::inspect('edit-questions')->message() }}</p>
+            @endif
+
+            <fieldset @disabled($readOnly)>
             <div class="form">
                 {{-- The template is fixed once a question exists; it only needs choosing when there is more than one. --}}
                 @unless ($editing)
@@ -91,10 +102,13 @@
                     </select>
                 </label>
             </div>
+            </fieldset>
 
             <div class="row">
-                <button class="btn primary" type="submit">{{ $editing ? 'Save changes' : 'Add question' }}</button>
-                <a class="btn" href="{{ route('questions.index') }}">Cancel</a>
+                @unless ($readOnly)
+                    <button class="btn primary" type="submit">{{ $editing ? 'Save changes' : 'Add question' }}</button>
+                @endunless
+                <a class="btn" href="{{ route('questions.index') }}">{{ $readOnly ? 'Back' : 'Cancel' }}</a>
             </div>
         </form>
     </section>

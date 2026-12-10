@@ -10,8 +10,7 @@ use Illuminate\View\View;
 
 /**
  * The database management Overview page: the mockup's first screen, with its
- * "things to try" box replaced by live numbers from the question bank and
- * each capability marked done or coming, from config/database-management.php.
+ * "things to try" box replaced by live numbers from the question bank.
  */
 class OverviewController extends Controller
 {
@@ -40,8 +39,6 @@ class OverviewController extends Controller
                 'Live version'    => $latestVersion ? 'v' . $latestVersion : 'None yet',
                 'Last import'     => $lastImport ? Carbon::parse($lastImport)->format('d M Y, H:i') : 'Never',
             ],
-            'capabilities' => config('database-management.capabilities'),
-            'weeksDone'    => config('database-management.weeks_done'),
         ]);
     }
 }

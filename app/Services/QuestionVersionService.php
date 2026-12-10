@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Models\AuditTrailIaudit;
 use App\Models\CategoryIaudit;
 use App\Models\DepartmentIaudit;
 use App\Models\HeadingIaudit;
@@ -35,6 +36,9 @@ use UnexpectedValueException;
  *   max()+1 ids of QuestionReferenceData safe while it is held.
  * - A restore never removes a row: a question that isn't in the restored
  *   version is hidden (as Delete does) or, when it has answers, retired.
+ * - Each version also writes the audit trail (audit_trail_iaudit, Week 4), in
+ *   the same transaction: a row per question it changed, a summary row for an
+ *   import or a restore, and a single row for v1 (storeTrail()).
  *
  * Writes made outside the panel (seeders, SQL) are not recorded; they show up
  * as differences when a version is compared with the live questions.
@@ -439,7 +443,74 @@ class QuestionVersionService
             QuestionVersionItemIaudit::insert($rows);
         }
 
+        $this->storeTrail($version, $items);
+
         return $version;
+    }
+
+    /**
+     * Writes the audit trail for $version from its items (id => [old, new]),
+     * in storeVersion()'s transaction. One row per changed question; an import
+     * or a restore adds a summary row, written last so a list sorted newest
+     * first shows it above its questions. v1 gets one row, not one per question.
+     * A change of only code or template gets no row: the trail shows FIELDS.
+     */
+    private function storeTrail(QuestionVersionIaudit $version, array $items): void
+    {
+        $row = fn (string $action, string $record, ?string $detail = null, ?array $changes = null) => [
+            'user_id'    => $version->user_id,
+            'action'     => $action,
+            'record'     => Str::limit($record, self::TEXT_LIMIT),
+            'version_id' => $version->id,
+            'detail'     => $detail,
+            'changes'    => $changes === null ? null : json_encode($changes, JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR),
+            'created_at' => $version->created_at,
+            'updated_at' => $version->created_at,
+        ];
+
+        if ($version->action === 'start') {
+            AuditTrailIaudit::insert($row('start', 'Question bank', "{$version->question_count} questions when version history started"));
+
+            return;
+        }
+
+        // Highest code first, so newest-first paging lists the questions in code order.
+        uksort($items, fn ($a, $b) => strnatcasecmp(($items[$b][1] ?? $items[$b][0])['code'], ($items[$a][1] ?? $items[$a][0])['code']));
+
+        $restore = $version->action === 'restore';
+        $rows = [];
+        foreach ($items as [$old, $new]) {
+            $code = ($new ?? $old)['code'];
+
+            if ($old === null) {
+                $rows[] = $row($restore ? 'restored' : 'created', $code, $this->summary($new));
+            } elseif ($new === null) {
+                $rows[] = $restore
+                    ? $row('removed', $code, "Not part of v{$version->restored_from}")
+                    : $row('deleted', $code, $this->summary($old));
+            } elseif ($changes = $this->changedFields($old, $new)) {
+                $action = array_keys($changes) === ['is_active'] ? ($new['is_active'] ? 'reactivated' : 'retired') : 'updated';
+                $rows[] = $row($action, $code, null, $this->describe($changes));
+            }
+        }
+
+        if ($version->action === 'import') {
+            $count = array_count_values(array_column($rows, 'action'));
+            $rows[] = $row('imported', $version->file_name ?? $version->note,
+                ($count['created'] ?? 0) . ' new, ' . ($count['updated'] ?? 0) . ' changed, ' . ($count['retired'] ?? 0) . ' retired');
+        } elseif ($restore) {
+            $rows[] = $row('restored', "Version v{$version->restored_from}", 'Created as a new version, history is kept');
+        }
+
+        foreach (array_chunk($rows, self::INSERT_CHUNK) as $chunk) {
+            AuditTrailIaudit::insert($chunk);
+        }
+    }
+
+    /** A question as the trail describes it when it appears or goes: "Section: wording". */
+    private function summary(array $state): string
+    {
+        return $this->display('department_id', $state['department_id']) . ': ' . $state['question_text'];
     }
 
     /** Whether two states of one question differ: a versioned field, or its code or template. */

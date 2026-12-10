@@ -103,9 +103,12 @@ class ApiController extends Controller
     public function questions()
     {
         // === Eager load all relations to prevent N+1 queries ===
+        // Retired questions are left out (Week 4: the app receives only active
+        // questions). Keys and nesting are unchanged; answers to a retired
+        // question are still accepted by submitAudit.
         $departments = DepartmentIaudit::with([
             'templates.questions' => function ($q) {
-                $q->with(['category', 'heading', 'subHeading', 'ncs']);
+                $q->active()->with(['category', 'heading', 'subHeading', 'ncs']);
             },
         ])->get();
 

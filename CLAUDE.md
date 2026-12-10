@@ -44,7 +44,8 @@ php artisan storage:link                         # uploaded audit files 404 with
 ### Shared legacy database
 
 - `users`, `ships`, `fleets`, `cruise_companies`, `personal_access_tokens`, `sessions`, `cache` and `jobs` belong to a larger database shared with another system. No migration here creates them, so `migrate` alone does not build a working schema.
-- `users` has `first_name`, `last_name` and `title`, and no `name`. The Breeze register and profile code and `User::$fillable` still assume `name`.
+- `users` has `first_name`, `last_name` and `title`, and no `name`. The Breeze profile code and `User::$fillable` still assume `name`.
+- There is no registration: every user already has an account in the shared database (the register routes, controller and view were removed on 2026-12-10).
 
 ### Two table families
 
@@ -70,6 +71,14 @@ php artisan storage:link                         # uploaded audit files 404 with
 
 - Every panel write to the question bank (form, retire, reactivate, delete, import, restore) runs inside `QuestionVersionService::record()` and is kept as a version (`question_versions_iaudit`, `question_version_items_iaudit`). `/versions` compares any version with the live questions and restores it as a new version.
 - `record()` locks the latest version before reading the bank, so it must be the outermost transaction. Don't wrap it in `DB::transaction`.
+- Each version also writes the audit trail (`audit_trail_iaudit`, shown at `/audit-trail`) in the same transaction: one row per changed question, plus a summary row for an import or a restore. Role changes add their own rows.
+
+### Roles (database management)
+
+- Three roles (Administrator, Director, IPM Consultant) and a fixed permission matrix, both in `config/database-management.php`. `AppServiceProvider` defines one Gate per permission; each database-management route checks it with `can:`, and views hide buttons with `@can`. The Audits list and the reports need `view-audits` (Administrators only since 2026-12-11, until the client decides).
+- `/dashboard` (where login, `/` and the logo lead) is `DashboardController`: Audits for Administrators, the Overview for other roles, otherwise a "No access yet" page.
+- A holder of the other system's `administrator` role is always an Administrator. That role is read from the shared spatie tables (`roles`, `model_has_roles`) through `User::sharedRoles()`, which is read only: never write those tables.
+- Everyone else gets a row in `user_roles_iaudit` on `/access`. It counts only while they are Nutrastat staff (`shared_roles.staff`): `User::databaseRole()` decides.
 - A restore never deletes: questions that aren't in the restored version are hidden, or retired when they have answers.
 
 ### Audit submission
@@ -109,13 +118,11 @@ These apply to every change, in every area.
 
 ## Security and data safety
 
-- New web routes go inside the `['auth', 'verified']` group. New API routes go inside the `auth:sanctum` group.
+- New web routes go inside the `['auth', 'verified']` group, and a database-management route also gets `->middleware('can:<gate>')`. New API routes go inside the `auth:sanctum` group.
 - Never run `migrate:fresh`, `migrate:refresh`, `db:wipe` or `db:seed` against a database with real data unless asked. Six location seeders truncate their tables, and the legacy tables cannot be rebuilt from this repo.
 - Don't alter or bulk-modify the legacy tables; another system uses them.
 - `public/sql/iaudit.sql` is a full database dump inside the web root. Don't read its data rows, don't quote from it, and don't add more dumps.
 - Known open issues. Don't copy them, don't fix them unless asked, and say so when a task touches them:
-  - `GET /audits` is registered outside the auth group in `routes/web.php`.
-  - Registration is open and there are no roles, so any logged-in user can run the question import.
   - `POST /api/login` has no rate limit, and Sanctum tokens never expire.
 
 ## Verification

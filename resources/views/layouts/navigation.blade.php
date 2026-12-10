@@ -1,16 +1,17 @@
 @php
     // Sidebar sections. To add one: add a line here and an icon <symbol> below.
     // 'active' lists the route names that highlight the link. A 'heading' line
-    // prints a small group title instead of a link.
+    // prints a small group title instead of a link. 'can' is the permission a
+    // line needs, the same one its route checks (none: every logged-in user).
     $sections = [
-        ['label' => 'Audits',          'route' => 'dashboard',             'active' => ['dashboard', 'audit.index'],                               'icon' => 'audits'],
-        ['heading' => 'Database management'],
-        ['label' => 'Overview',        'route' => 'overview.index',        'active' => ['overview.*'],                                             'icon' => 'overview'],
-        ['label' => 'Questions',       'route' => 'questions.index',       'active' => ['questions.index', 'questions.create', 'questions.edit'], 'icon' => 'questions'],
-        ['label' => 'Import & export', 'route' => 'questions.import.show', 'active' => ['questions.import.*'],                                     'icon' => 'import'],
-        ['label' => 'Versions',        'route' => 'versions.index',        'active' => ['versions.*'],                                             'icon' => 'versions'],
-        ['label' => 'Audit trail',     'route' => 'audit-trail.index',     'active' => ['audit-trail.*'],                                          'icon' => 'audit-trail'],
-        ['label' => 'Access',          'route' => 'access.index',          'active' => ['access.*'],                                               'icon' => 'access'],
+        ['label' => 'Audits',          'route' => 'audit.index',           'active' => ['audit.*'],                                                'icon' => 'audits',      'can' => 'view-audits'],
+        ['heading' => 'Database management',                                                                                                                       'can' => 'view-questions'],
+        ['label' => 'Overview',        'route' => 'overview.index',        'active' => ['overview.*'],                                             'icon' => 'overview',    'can' => 'view-questions'],
+        ['label' => 'Questions',       'route' => 'questions.index',       'active' => ['questions.index', 'questions.create', 'questions.edit'], 'icon' => 'questions',   'can' => 'view-questions'],
+        ['label' => 'Import & export', 'route' => 'questions.import.show', 'active' => ['questions.import.*'],                                     'icon' => 'import',      'can' => 'import-export'],
+        ['label' => 'Versions',        'route' => 'versions.index',        'active' => ['versions.*'],                                             'icon' => 'versions',    'can' => 'view-questions'],
+        ['label' => 'Audit trail',     'route' => 'audit-trail.index',     'active' => ['audit-trail.*'],                                          'icon' => 'audit-trail', 'can' => 'view-audit-trail'],
+        ['label' => 'Access',          'route' => 'access.index',          'active' => ['access.*'],                                               'icon' => 'access',      'can' => 'manage-roles'],
     ];
 @endphp
 
@@ -30,6 +31,7 @@
 
     <nav class="nav" aria-label="Sections">
         @foreach ($sections as $section)
+            @continue(isset($section['can']) && Auth::user()->cannot($section['can']))
             @isset($section['heading'])
                 <p class="nav-group">{{ $section['heading'] }}</p>
             @else

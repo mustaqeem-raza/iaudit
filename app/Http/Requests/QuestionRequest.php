@@ -16,7 +16,7 @@ use Illuminate\Validation\Rule;
  */
 class QuestionRequest extends FormRequest
 {
-    /** Any logged-in user, until Week 4 brings roles. */
+    /** The role is checked first by the routes' can:edit-questions middleware (Week 4). */
     public function authorize(): bool
     {
         return true;

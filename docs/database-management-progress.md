@@ -1,12 +1,12 @@
 # Database management layer: progress
 
 Tracks delivery of the four-week plan for the database management module (Option A of the proposal).
-Last updated: 2026-12-05.
+Last updated: 2026-12-10.
 
 ## How to keep this file up to date
 
 1. When a task is done, tick its box and add a dated line to the [Changelog](#changelog).
-2. When a week is signed off, raise `weeks_done` in `config/database-management.php`. The Overview page (`/overview`) then marks that week's features as Available.
+2. ~~When a week is signed off, raise `weeks_done` in `config/database-management.php`. The Overview page (`/overview`) then marks that week's features as Available.~~ Removed on 2026-12-11 with the Overview's feature list: there is no `weeks_done` any more.
 3. When a "Coming soon" section gets its real screen, point its route in `routes/web.php` at the controller and remove its entry from `coming_soon` in `config/database-management.php`.
 4. Record every decision in the [Decisions log](#decisions-log), and anything the client must answer under [Open questions](#open-questions-for-the-client).
 
@@ -24,8 +24,8 @@ Outside the repo, in `C:\Users\musta\OneDrive\Desktop\iAudit\Revamp\`:
 |---|---|---|---|
 | 1 | Administration module and question management | **Done** (2026-11-28), commit `2bd6a9c` | Questions are created, edited and retired on screen ✔ |
 | 2 | Import and export engine | **Done** (2026-11-29), commit `c3c78f6` | A file is uploaded, mapped, validated and exported ✔ |
-| 3 | Import preview, version control and rollback | **Done** (2026-12-05), shown as Available on the Overview, not committed | An import is previewed, committed and rolled back ✔ |
-| 4 | Audit trail, access control, testing and release | Not started | The complete module is live, tested and handed over |
+| 3 | Import preview, version control and rollback | **Done** (2026-12-05), commit `ee58691` | An import is previewed, committed and rolled back ✔ |
+| 4 | Audit trail, access control, testing and release | **Built and verified locally** (2026-12-10), not committed; client testing and the production release open. Plan: [week-4-plan.md](week-4-plan.md) | The complete module is live, tested and handed over (open) |
 
 ## Week 1: administration module and question management ✔
 
@@ -201,24 +201,88 @@ Known limits carried into Week 4:
 
 - **History starts at deployment.** v1 is written by the first change after deploying; earlier states can't be restored.
 - **A rollback hides the questions an import created,** and their codes are then refused on a new import (Week 2's rule for deleted codes). Blank the ID in the file, or restore a version that has them.
-- **Restore and Replace are open to any logged-in user** until Week 4's roles. The prototype limits restore to Administrator and Director.
+- ~~**Restore and Replace are open to any logged-in user** until Week 4's roles.~~ Resolved in Week 4: restore needs `restore-versions` and import needs `import-export` (Administrator and Director).
 - **Changes made outside the panel** (seeders, SQL, the switched-off workbook import) don't create versions. They show as differences on the Versions page.
 - **The production table engine must be checked** before deploying; see open question 7.
 - Unchanged from Week 2: older questions without a code (`#id`, about 150 in production) are still refused on import, so each production round trip lists them as errors; the export is not split by template (there is one template today).
 
-## Week 4: audit trail, access control, testing and release (not started)
+## Week 4: audit trail, access control, testing and release (built; client testing and release open)
 
-- [ ] **Audit trail:** user, time, action, record, and before and after values.
-- [ ] **Three roles (Administrator, Director, IPM Consultant), assigned per user.**
-  - Use the permission table on the prototype's Access screen.
-  - The shared database already has `roles` and `permissions` tables used by the other system. Don't install over them (see `refactor-schema.md` §8).
-- [ ] **API updates: the mobile app receives only active questions.**
-  - `/api/v2/questions` already returns active questions only.
-  - `/api/questions` (v1) doesn't filter and can't see imported questions.
-  - Depends on open question 1.
+Planned and approved on 2026-12-05; the roles design was revised on 2026-12-10, and Week 4 was built and verified locally the same day (not committed yet). The plan and the findings behind it are in [week-4-plan.md](week-4-plan.md); the guide for the client's Administrators and Directors is [admin-guide.md](admin-guide.md).
+
+- [x] **Audit trail:** user, time, action, record, and before and after values.
+  - Its own table, `audit_trail_iaudit`. `QuestionVersionService::storeVersion()` writes it in the same transaction as each version, from the before and after states it already computes (`storeTrail()`).
+  - Role changes are recorded there too (`AccessController`).
+  - The trail starts at deployment, with no backfill, so Weeks 3 and 4 deploy together.
+  - `/audit-trail`: When, User, Action, Record, Change, Version, filtered by the mockup's action chips.
+- [x] **Three roles (Administrator, Director, IPM Consultant), assigned per user.**
+  - The permission matrix is fixed, as on the prototype's Access screen, and kept in `config/database-management.php`. Each permission is a Gate (`AppServiceProvider`) and a `can:` on its routes.
+  - Roles live in iAudit's own table, `user_roles_iaudit`.
+    - The shared `roles`, `permissions` and `model_has_roles` tables belong to the other system (administrator, ipm consultant, ship account, head office; no director).
+    - iAudit reads them and never writes them.
+  - The first Administrators are the holders of the other system's `administrator` role (revised 2026-12-10; replaces `IAUDIT_ADMINS`). They give everyone else a role on `/access`. Nobody can change their own role.
+  - Only Nutrastat staff (the shared `administrator` and `ipm consultant` roles, 17 people today) can be given a role, picked from a list. A role stops counting when the person loses their shared role.
+  - A user with no iAudit role gets no database management. Since 2026-12-11 the Audits list and the reports are for Administrators only (`view-audits`), until the client answers open question 9.
+- [x] **API updates: the mobile app receives only active questions.**
+  - `/api/v2/questions` already returned active questions only.
+  - `/api/questions` (v1) now filters retired questions too, with the same keys and nesting. It still can't see imported questions.
+  - Answers to retired questions stay accepted.
 - [ ] **Regression testing, client testing, production release, admin guide.**
-  - The automated tests can't run until the `department_id` migration bug is fixed.
-- [ ] **End of week check:** the complete module is live, tested and handed over.
+  - [x] Regression testing: done by hand, end to end, as in Weeks 2–3 (see Verification). The automated tests stay broken (the `department_id` migration bug).
+  - [x] Admin guide: [admin-guide.md](admin-guide.md).
+  - [ ] Client testing: depends on the client.
+  - [ ] Production release: depends on the client and on open questions 7 and 8; see "Deploying Weeks 3 and 4 together" under [Release state](#release-state).
+- [ ] **End of week check:** the complete module is live, tested and handed over. Open until client testing and the release.
+
+How it works:
+
+- **Who has which role.** `User::databaseRole()`:
+  - a holder of the shared `administrator` role (web guard) is an Administrator;
+  - otherwise the role in `user_roles_iaudit`, if the user is still staff and the role is configured;
+  - otherwise none.
+  The shared roles are read through `User::sharedRoles()` and the read-only `SharedRole` model; the names it looks for are `shared_roles` in the config.
+- **Checks.** One Gate per permission. A refused route shows the 403 page with a sentence built from the config ("You need the Administrator or Director role to create and edit questions."); the pages print the same sentence where they hide a button. Each request loads the role row and the shared roles once (two small queries).
+- **What each role sees.** The sidebar, the Overview links and every button follow the role. Without `edit-questions`, Edit reads View and the question opens read only (`<fieldset disabled>`, no Save). Without `restore-versions`, the Versions page explains why there is no restore button.
+- **The trail.** Per changed question: Created / Restored (it appears), Deleted / Removed (it goes), Retired / Reactivated (only its status changed), otherwise Updated with every changed field. An import adds a summary row ("N new, N changed, N retired", record = file name); a restore adds "Version vN". v1 gets one "Start of history" row. A change of only code or template gets no row.
+- **Access page.** Administrators only (since 2026-12-11; `/access` needs `manage-roles`, and the sidebar hides it from everyone else). It shows the matrix, the Nutrastat administrators (not changeable), the role rows, and a "Give access" form whose list holds only staff with no role. Every give, change and remove writes its role row and a trail row in one transaction.
+
+Verification (2026-12-10):
+
+- **Static:** `php -l` on every changed PHP file; `migrate --pretend`, then `migrate` (the two new tables only); `route:list -v` (every database-management route has its `can:`, the Audits and report routes none); `view:cache`; `config:cache` then `config:clear`.
+- **End to end, 63 checks, all passed.** A throwaway script drove the real HTTP kernel with real sessions (array driver, so nothing reached the shared `sessions` or `cache` tables) and CSRF tokens, inside one transaction that was rolled back. Users: A the shared administrator, B and C two shared ipm consultants given Director and IPM Consultant through `POST /access`, D a consultant with no role, E a ship account.
+  - **Permission matrix:** A to E against 25 database-management routes: allowed is the expected status, refused is 403 with the deny sentence. A form without a CSRF token is 419.
+  - **Screens per role:** the sidebar, Overview, Questions (View / Edit, Retire, Delete, Add, Export), the read-only question form, the Versions note and the Access page each follow the role.
+  - **Access:** give, change and remove each write a "Role changed" row; self-change, a Nutrastat administrator (simulated through config), a ship account, an unknown user and an unknown role are refused, and refusals write nothing. Losing staff status (simulated through config) turns B and C away and drops D from the list.
+  - **Trail:** with a fresh history, one System "Start of history" row; edit, add, retire, reactivate and delete each one row with before → after; a Replace import with its summary ("1 new, 1 changed, 1 retired") above its items in code order; a restore that rewords and retires one question gives one Updated row with Question and Status lines under "Version vN". Chips, `?action=` filtering, paging with the filter kept and the Version links work; the trail is refused to C.
+  - **API:** with two temporary legacy rows, v1 sends the active one and not the retired one; with both retired the department gives `details: []` with the same keys; `POST /api/answers` with the retired question returns 201.
+  - **Reports:** `/audit/{id}/report` renders for a user with no role; separately, `/audit/{id}/report` (HTML) and `/audit/{id}/pdf` (Browsershot, 200 `application/pdf`) render for user 1760, who has no role.
+- **After the rollback:** every question-bank, history and shared table (`users`, `roles`, `permissions`, `model_has_roles`, `model_has_permissions`, `role_has_permissions`, `personal_access_tokens`) hashed identical to the baseline; the two new tables empty; `/api/questions` and `/api/v2/questions` byte-identical to the baseline; the two test uploads deleted.
+- **Screens:** screenshots of the audit trail, Access (as Administrator and as IPM Consultant), the read-only question and a 403, checked against the page checklists.
+- **Reviews by separate agents:**
+  - **Code review** of the whole change: no critical issue. One important finding: a role row whose holder later became a Nutrastat administrator could not be removed, and would count again if they lost that role. Fixed so removal always works; a check that failed before the fix passes now, and the 63-check run passed again afterwards, with the fingerprint and both API bodies unchanged. Four minor findings are deferred (below).
+  - **UI check** against the page checklists, in two rounds after a calibration with one planted difference, which it found. Fixed: disabled fields that still looked editable, the Access count that disagreed with the pager, and a Save button taller than Remove. The last fix (disabled lists dimmed by the browser) was checked by screenshot only, not by the checker.
+- **Deferred minor findings:**
+  - "Since" on the Access page shows when the role was first given, not when it last changed.
+  - Two Administrators giving the same person a first role at the same instant: one gets a generic error. The unique index holds, so nothing is corrupted.
+  - The `TEXT_LIMIT` comment in `QuestionVersionService` still names only notes and file names.
+  - The role key `administrator` is written out in `User::databaseRole()` and `access.blade.php`.
+- **Not run:** the automated tests (see Known issues). Not checked in a real browser session: the pages were rendered through the kernel and screenshotted with Browsershot. Not checked: the dark scheme and widths under 900px.
+
+Found while building:
+
+- **Local test logins (local database only, 2026-12-10).** One per role, each set up in the Nutrastat tables exactly like a real user of that kind (same shared roles on both guards, same direct permissions), and given its iAudit role on `/access` by the Test Administrator:
+
+  | Login | Nutrastat role | iAudit role |
+  |---|---|---|
+  | `iaudit.administrator@example.com` (user 1760) | administrator (as user 1) | Administrator (automatic) |
+  | `iaudit.director@example.com` | ipm consultant (as user 2) | Director |
+  | `iaudit.consultant@example.com` | ipm consultant (as user 2) | IPM Consultant |
+
+  `iaudit.director@example.com` was the ship test account (`iaudit.ship@example.com`), converted, because a ship account can't hold an iAudit role. `iaudit.administrator@example.com` is the former `test@example.com` (1760, renamed; its password, API tokens and 7 local audits kept); the separate Test Administrator (1761) was removed, so its two "Role changed" trail rows show "User #1761". Never set these up on production.
+- **Locally there are no legacy questions** (313 templated), so v1 returns empty departments here; its filter was tested with temporary legacy rows inside the rolled-back transaction.
+- ~~**Registration is open but fails today.**~~ Removed on 2026-12-10: every user already has a Nutrastat account.
+- **In the other system, roles barely control anything** (checked 2026-12-10). Apart from administrator, each role grants only "view backend". Access is given per user, often per record (166,514 rows such as "read ship Amadea"). That is why iAudit keeps its own roles and only reads theirs.
+- **If the other system renames its user class,** `model_type` in `model_has_roles` stops matching `shared_roles.model_type`, and nobody, Administrators included, gets database management until the config is updated.
 
 ## Decisions log
 
@@ -250,7 +314,7 @@ Known limits carried into Week 4:
 | 2026-11-29 | **A question imported with a new ID is created without heading, subheading or category;** they are set on the Questions page. | Project owner |
 | 2026-11-29 | **Answer options is required for every file, as in the prototype.** The current workbook has no such column, so it can't be imported until one is added. | Project owner |
 | 2026-11-29 | **The old full-workbook import is kept in the code, switched off,** in case the client wants it back. | Project owner |
-| 2026-11-29 | **The Overview is for admin panel users:** live numbers, links, and features marked Available or Coming soon. The Option A/B cards, the comparison table and the "How it fits together" diagram were removed. | Project owner |
+| 2026-11-29 | **The Overview is for admin panel users:** live numbers, links, ~~and features marked Available or Coming soon~~ (the feature list was removed on 2026-12-11, below). The Option A/B cards, the comparison table and the "How it fits together" diagram were removed. | Project owner |
 | 2026-11-29 | **When no column is mapped to Priority, questions keep their priority.** The prototype would reset them all to Standard. A blank Critical? cell still means N, as in the prototype. | Developer |
 | 2026-12-05 | **A restore hides a question that isn't in the restored version, or retires it when it has answers,** as the Delete button does. The prototype says "Removed"; answered questions are never deleted. | Project owner |
 | 2026-12-05 | **The import's steps take the prototype's names:** Upload file → Map fields → Dry run → Committed. | Project owner |
@@ -260,12 +324,38 @@ Known limits carried into Week 4:
 | 2026-12-05 | **Unchanged rows are no longer written by an import,** and a changed row writes only its changed fields. | Developer |
 | 2026-12-05 | **Codes are matched ignoring case,** as the table's unique index does (fixes a Week 2 bug). | Developer |
 | 2026-12-05 | **A commit or restore is refused when the bank changed after the page was drawn.** | Developer |
+| 2026-12-05 | **Week 4 roles live in iAudit's own table (`user_roles_iaudit`).** The shared spatie tables belong to the other system, which has no Director, and are not touched. | Project owner |
+| 2026-12-05 | ~~**The first Administrators are named by email in `IAUDIT_ADMINS` (`.env`).** They can't be changed on screen or locked out, and they give everyone else a role on the Access page.~~ Replaced on 2026-12-10 (below). | Project owner |
+| 2026-12-05 | **A user with no iAudit role gets no database management.** ~~The Audits list and PDF reports stay open to any logged-in user.~~ Replaced on 2026-12-11: Administrators only (below). | Project owner |
+| 2026-12-05 | **`/api/questions` (v1) stops sending retired questions too,** with the same keys and nesting. Answers to retired questions stay accepted. | Project owner |
+| 2026-12-05 | **Week 4's regression testing is a manual end-to-end run, as in Weeks 2–3.** The automated tests stay broken. | Project owner |
+| 2026-12-05 | **The admin guide is `docs/admin-guide.md`.** | Project owner |
+| 2026-12-05 | **The audit trail is filtered with the mockup's action chips (a new `.chip` class).** The permission table stays a plain table, and the user-name logic is not moved into `User`. | Project owner |
+| 2026-12-05 | **The audit trail has its own table, written with each version; role changes are recorded there too.** The trail is not backfilled, so Weeks 3 and 4 deploy together. | Developer |
+| 2026-12-05 | **Nobody can change or remove their own role.** With ~~`IAUDIT_ADMINS`~~ the shared administrators (since 2026-12-10) as the fallback, this replaces a "last Administrator" guard. | Developer |
+| 2026-12-10 | **The first Administrators are the holders of the other system's `administrator` role** (web guard), read only. There is no `.env` entry; the client manages the role in the main system, where a lock-out is also fixed. | Project owner |
+| 2026-12-10 | **Only Nutrastat staff can be given an iAudit role:** holders of the shared `administrator` or `ipm consultant` role. The Access page picks from that list instead of an email box. | Project owner |
+| 2026-12-10 | **A role counts only while the person is still staff,** so removing their shared role in the other system also removes iAudit access. | Developer |
+| 2026-12-10 | **The shared ipm consultants get no automatic access;** each person is given a role on the Access page. | Developer, approved by project owner |
+| 2026-12-10 | **The shared role tables are read, never written.** Another system owns them and may reset a user's roles when it saves one; spatie caches permissions for 24 hours; the role names don't match (no Director, and their ipm consultants can manage permissions); assignments are stored against `App\Models\Auth\User`. | Developer, approved by project owner |
+| 2026-12-10 | **The permission matrix stays fixed in code,** as the delivery plan says. If the client later needs editable permissions, only the gate definitions change; gate names, routes and views stay. | Project owner |
+| 2026-12-10 | **The "Give access" form preselects no role** ("Choose a role"), so Administrator is never given by accident. It is laid out like the question form (fields, then the button) rather than in one row. | Developer |
+| 2026-12-10 | **A role row that has no effect says so** on the Access page: its holder is no longer staff, or is a Nutrastat administrator. It can only be removed, not changed. | Developer |
+| 2026-12-10 | **Removing a role row always works,** even when its holder has since become a Nutrastat administrator; only giving or changing a role is refused for them. Otherwise the row couldn't be removed and would count again if they lost the Nutrastat role (found in the final code review). | Developer |
+| 2026-12-10 | **A read-only question shows the same "You need the … role" sentence** as the Questions and Versions pages. | Developer |
+| 2026-12-10 | ~~**The local developer account (1760) was not given a role.**~~ Replaced the same day: it now holds the Nutrastat administrator role locally, and three test logins were set up (below). | Developer |
+| 2026-12-10 | **No registration in iAudit.** Every user already has a Nutrastat account and gets access from their role, so the register routes, controller, page and test were removed. | Project owner |
+| 2026-12-11 | **The Access page is for Administrators only.** Directors and IPM Consultants could only read the permission table there, so it is gone from their sidebar and `/access` needs `manage-roles`. Every sidebar shows only the pages the role can open. | Project owner |
+| 2026-12-10 | **Local test logins, one per iAudit role,** set up like real users in the local copy of the Nutrastat tables. The ship test account was converted into the Test Director, since a ship account can't hold a role. | Project owner |
+| 2026-12-11 | **The Overview's feature list (Available / Coming soon) is removed,** with `weeks_done` and `capabilities` in config and its CSS. The Overview keeps the live numbers and its links. | Project owner |
+| 2026-12-11 | **Submitted audits and their reports are for Administrators only, for now:** a new `view-audits` permission (not in the prototype) on the Audits list, the HTML and PDF reports, the download and the static report. The list moved inside the login group, so guests can no longer open it. To be confirmed with the client (open question 9). | Project owner |
+| 2026-12-11 | **`/dashboard` sends each user to the first page they may open:** Audits for Administrators, the Overview for Directors and IPM Consultants, otherwise a "No access yet" page in the app layout, so Log out stays reachable (the 403 page has no Log out). | Developer |
 
 ## Open questions for the client
 
 1. **Which question endpoint does the live mobile app call, v1 or v2?**
-   - v1 can't see imported questions and ignores retired ones.
-   - Week 4's "the app receives only active questions" depends on the answer.
+   - v1 can't see imported questions, and still sends retired ones.
+   - Since Week 4 both endpoints leave out retired questions, so "the app receives only active questions" no longer depends on the answer. The answer still decides whether the app sees imported questions.
 2. **Is hiding a deleted question acceptable as "permanently delete"?** Removing the row would reject audits from phones that cached it.
 3. **Should questions added on screen appear in the PDF report?**
    - The report is hand-built HTML, so new questions don't show in it.
@@ -283,11 +373,18 @@ Known limits carried into Week 4:
    - The old dump in `public/sql/iaudit.sql` shows them as MyISAM; locally they are InnoDB.
    - On MyISAM a failed import or restore can't roll back, and could leave half its changes without a version.
    - Check with `SHOW CREATE TABLE questions_iaudit;` before deploying Week 3. Converting to InnoDB is the server owner's call.
+8. **Who should hold the `administrator` role in the main Nutrastat system on production?**
+   - Since 2026-12-10, iAudit's Administrators are the holders of that role, so it decides who runs database management.
+   - In the local copy one account holds it (user 1), last logged in on 2025-06-19. If that account is unused on production, the client must give the role to a real person first.
+   - Those Administrators then give the Director and IPM Consultant roles on the Access page.
+9. **Who should see submitted audits and their reports?**
+   - Since 2026-12-11 only Administrators can (the `view-audits` permission). Before, every logged-in user could open every audit and report, ship and head-office accounts included, other companies' audits too.
+   - Options for the client: Directors and IPM Consultants as well (a role change in `config/database-management.php`), or ship and head-office users seeing only their own ship's or company's audits (new work: a filter by ship, fleet or company).
 
 ## Known issues (not fixed; see CLAUDE.md)
 
-- `GET /audits` works without logging in.
-- Registration is open, and there are no roles until Week 4.
+- ~~`GET /audits` works without logging in.~~ Fixed on 2026-12-11: the list is inside the login group and needs `view-audits`.
+- ~~**Every logged-in user can open every audit and report,** ship and head-office accounts included, other companies' audits too. Raised with the client (2026-12-10); not fixed.~~ Since 2026-12-11 only Administrators can, until the client answers open question 9.
 - `POST /api/login` has no rate limit, and tokens never expire.
 - The Profile "Name" field is empty, because `users` has `first_name` and `last_name` but no `name`.
 - The test suite fails at migration time: `2025_09_05_204143` declares a foreign key on a column it never creates.
@@ -298,8 +395,9 @@ Known limits carried into Week 4:
 - **Committed:**
   - the admin panel redesign (commit `d2a61c9`);
   - Week 1: question management, the plain-HTML cleanup, error pages, the `/` redirect, the Overview page and this file (commit `2bd6a9c`);
-  - Week 2: the import and export engine, the Overview for admin users, the switched-off old import (commit `c3c78f6`).
-- **Not committed yet:** Week 3 (version history, the dry run, restore) and this file's Week 3 updates.
+  - Week 2: the import and export engine, the Overview for admin users, the switched-off old import (commit `c3c78f6`);
+  - Week 3: version history, the dry run, restore, and this file's Week 3 updates (commit `ee58691`).
+- **Not committed yet:** Week 4 (code, two migrations, views, `docs/week-4-plan.md`, `docs/admin-guide.md`) and this file's Week 4 updates.
 - **Deploying Week 1:**
   1. Run `php artisan migrate`. There are two additive migrations; the answer-wording backfill is included.
   2. Run `php artisan view:clear` and `php artisan config:clear`.
@@ -313,6 +411,17 @@ Known limits carried into Week 4:
   2. Run `php artisan migrate`. There are two new tables and no change to existing ones.
   3. Run `php artisan route:clear`, `php artisan view:clear` and `php artisan config:clear`.
   4. Version history starts with the first change after deploying.
+- **Deploying Weeks 3 and 4 together** (the audit trail is written with each version and is not backfilled, so they go live at once):
+  1. Pre-checks on production:
+     - the table engine (open question 7): `SHOW CREATE TABLE questions_iaudit;`
+     - who will be an Administrator (open question 8): at least one person who still uses the panel holds the shared `administrator` role:
+       `SELECT u.id, u.last_login_at FROM model_has_roles m JOIN roles r ON r.id = m.role_id JOIN users u ON u.id = m.model_id WHERE r.name = 'administrator' AND r.guard_name = 'web' AND m.model_type = 'App\\Models\\Auth\\User' AND u.deleted_at IS NULL;`
+     - how many questions v1 stops sending: `SELECT COUNT(*) FROM questions_iaudit WHERE reference_id IS NOT NULL AND is_active = 0;`
+  2. Run `php artisan migrate`: four new tables (Week 3's two version tables, Week 4's `user_roles_iaudit` and `audit_trail_iaudit`), no change to existing ones.
+  3. Run `php artisan route:clear`, `php artisan view:clear` and `php artisan config:clear` (or `config:cache` if production caches config).
+  4. No `.env` change.
+  5. Sign in as a Nutrastat administrator and give the Director and IPM Consultant roles on `/access`.
+  6. Version history and the audit trail start with the first change after deploying.
 
 ## Changelog
 
@@ -338,3 +447,21 @@ Known limits carried into Week 4:
   - exports named after their version; codes matched ignoring case (Week 2 bug); unchanged rows no longer written;
   - the Overview shows the live version; the Versions "Coming soon" page and its config entry were removed;
   - `weeks_done` raised to 3 after verification: the Overview shows the import preview and version history as Available.
+- **2026-12-05** Week 4 planned and approved:
+  - the full plan is in [week-4-plan.md](week-4-plan.md): roles in iAudit's own table, ~~first Administrators from `IAUDIT_ADMINS`~~ (revised on 2026-12-10), an audit trail written with each version, v1 filtering retired questions, a manual end-to-end check, and `docs/admin-guide.md`;
+  - the build was stopped at the baseline step, so nothing is built yet;
+  - the Release state now records Week 3 as committed (`ee58691`).
+- **2026-12-10** Week 4 roles revised (plan only, nothing built):
+  - the first Administrators are the holders of the other system's `administrator` role; `IAUDIT_ADMINS` is dropped;
+  - only Nutrastat staff (the shared `administrator` and `ipm consultant` roles) can be given a role, from a list on the Access page;
+  - the shared role tables are read, never written; the findings behind this are in [week-4-plan.md](week-4-plan.md#findings).
+- **2026-12-10** Week 4 built and verified locally (not committed):
+  - `audit_trail_iaudit`, written with each version and each role change; `/audit-trail` with action chips;
+  - `user_roles_iaudit`, eight gates from the fixed matrix in config, `can:` on every database-management route; `/access` with the matrix and, for Administrators, give / change / remove;
+  - the sidebar, Overview, Questions, the question form (read only without `edit-questions`), Versions and the import's Committed step follow the role;
+  - `/api/questions` (v1) leaves out retired questions; same keys and nesting;
+  - `docs/admin-guide.md` written; the two "Coming soon" entries removed from config (the mechanism is kept);
+  - verified end to end (63 checks) and by fingerprint; `weeks_done` raised to 4.
+- **2026-12-10** Registration removed (routes, controller, page, test). Local test logins set up, one per iAudit role: `iaudit.administrator@`, `iaudit.director@` and `iaudit.consultant@example.com`.
+- **2026-12-11** Access page limited to Administrators (route, sidebar and the Overview link). The three local test logins all use the password `password`.
+- **2026-12-11** Overview's feature list removed (with `weeks_done`, `capabilities` and the `.features` CSS). Audits and reports limited to Administrators (`view-audits`; `/audits` moved inside the login group). `/dashboard` now leads each user to Audits, the Overview or a new "No access yet" page (`DashboardController`, `no-access.blade.php`). Checked: a role-by-role run (17 checks) and the Week 4 end-to-end run updated to the current rules (64 checks), tables and both API responses unchanged.

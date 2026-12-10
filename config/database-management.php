@@ -8,57 +8,67 @@
 return [
 
     /*
-     * Weeks of the delivery plan that are finished. Raise this when a week is
-     * signed off: the Overview page marks every capability up to this week
-     * as Available.
+     * The three roles of the delivery plan (Week 4): key => label. A user's
+     * role is stored in user_roles_iaudit, except for Nutrastat administrators
+     * (see 'shared_roles'), who are always Administrators.
      */
-    'weeks_done' => 3,
+    'roles' => [
+        'administrator' => 'Administrator',
+        'director'      => 'Director',
+        'consultant'    => 'IPM Consultant',
+    ],
 
     /*
-     * The seven capabilities from the proposal, in roadmap order, shown on the
-     * Overview page. 'route' is the screen that delivers it (null: no screen).
+     * The permission matrix, fixed as in the prototype's Access screen: gate =>
+     * label and the roles allowed. AppServiceProvider defines one Gate per
+     * entry, and each route checks its gate with a can: middleware. Gate names
+     * are descriptive so they never collide with a future policy; if the
+     * matrix ever has to be edited on screen, only the gate definitions change.
+     *
+     * view-audits is not in the prototype: the submitted audits and their
+     * reports were open to every logged-in user until 2026-12-11, when they
+     * were limited to Administrators until the client says who else may see
+     * them (open question 9 in docs/database-management-progress.md).
      */
-    'capabilities' => [
-        ['label' => 'On-screen editing of audit questions',                      'week' => 1, 'route' => 'questions.index'],
-        ['label' => 'CSV and Excel import and export with field mapping',       'week' => 2, 'route' => 'questions.import.show'],
-        ['label' => 'Import preview and diff before anything is saved',         'week' => 3, 'route' => 'questions.import.show'],
-        ['label' => 'Version history with restore',                             'week' => 3, 'route' => 'versions.index'],
-        ['label' => 'Audit trail with before and after values',                 'week' => 4, 'route' => 'audit-trail.index'],
-        ['label' => 'Role-based access control',                                'week' => 4, 'route' => 'access.index'],
-        ['label' => 'Service and API layer for the admin panel and mobile app', 'week' => 4, 'route' => null],
+    'permissions' => [
+        'view-questions'   => ['label' => 'View questions and versions',     'roles' => ['administrator', 'director', 'consultant']],
+        'edit-questions'   => ['label' => 'Create and edit questions',       'roles' => ['administrator', 'director']],
+        'retire-questions' => ['label' => 'Retire and reactivate questions', 'roles' => ['administrator', 'director']],
+        'import-export'    => ['label' => 'Import and export data',          'roles' => ['administrator', 'director']],
+        'restore-versions' => ['label' => 'Restore a previous version',      'roles' => ['administrator', 'director']],
+        'view-audit-trail' => ['label' => 'View the audit trail',            'roles' => ['administrator', 'director']],
+        'delete-questions' => ['label' => 'Delete questions permanently',    'roles' => ['administrator']],
+        'manage-roles'     => ['label' => 'Manage users and roles',          'roles' => ['administrator']],
+        'view-audits'      => ['label' => 'View audits and reports',         'roles' => ['administrator']],
+    ],
+
+    /*
+     * How the other Nutrastat system's roles are read (spatie tables in the
+     * shared database: roles, model_has_roles). iAudit only reads them; another
+     * system owns them, so they are never written from here.
+     *
+     * - model_type: the user class that system stores in model_has_roles. If it
+     *   ever renames that class, nobody gets database management until this
+     *   value is updated.
+     * - administrator: holders of this role are iAudit Administrators. The
+     *   client manages it in the main system, which is also where a lock-out
+     *   is fixed.
+     * - staff: only holders of these roles (Nutrastat staff) can be given an
+     *   iAudit role, and a role counts only while they still hold one.
+     */
+    'shared_roles' => [
+        'model_type'    => 'App\Models\Auth\User',
+        'guard'         => 'web',
+        'administrator' => 'administrator',
+        'staff'         => ['administrator', 'ipm consultant'],
     ],
 
     /*
      * Text for sections that show the "Coming soon" page until their week.
      * When a section's real screen lands, point its route at the controller
-     * and remove its entry here.
+     * and remove its entry here. Every section is built since Week 4; the
+     * mechanism (coming-soon.blade.php) is kept for later ones.
      */
-    'coming_soon' => [
-
-        'audit-trail' => [
-            'title'    => 'Audit trail',
-            'subtitle' => 'Who changed what',
-            'week'     => 4,
-            'intro'    => 'A record of every change made to the question bank.',
-            'items'    => [
-                'User, time, action and record for every change',
-                'Before and after values for each edited field',
-                'Filter the trail by action',
-            ],
-        ],
-
-        'access' => [
-            'title'    => 'Access',
-            'subtitle' => 'Roles and permissions',
-            'week'     => 4,
-            'intro'    => 'Database administration limited to authorised users.',
-            'items'    => [
-                'Three roles: Administrator, Director and IPM Consultant',
-                'Roles assigned per user',
-                'Each role sees only what it is allowed to change',
-            ],
-        ],
-
-    ],
+    'coming_soon' => [],
 
 ];

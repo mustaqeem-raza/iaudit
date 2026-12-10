@@ -78,8 +78,13 @@ These add backend specifics to the principles in `CLAUDE.md`. They describe what
 ## Auth
 
 - The panel uses the `web` session guard (Breeze). The API uses Sanctum tokens, one new `mobile-{uuid}` token per login.
-- `verified` passes for everyone, because `User` does not implement `MustVerifyEmail`. There are no roles, gates or policies: being logged in is the only check.
-- Don't add a permission system unless asked. `refactor-schema.md` §8 holds the plan for one.
+- `verified` passes for everyone, because `User` does not implement `MustVerifyEmail`.
+- Database management has roles (Week 4), and since 2026-12-11 so do the Audits list and the reports: `view-audits`, Administrators only for now. The API has none.
+  - The roles and the fixed permission matrix are in `config/database-management.php` (`roles`, `permissions`). `AppServiceProvider` defines one Gate per permission, with a deny message built from the config. Gate names are descriptive (`edit-questions`), so they never collide with a policy. There are no policies.
+  - Each database-management route has `->middleware('can:<gate>')`; a new one needs it too. Form Requests keep `authorize()` returning true.
+  - `User::databaseRole()` decides a user's role: a holder of the other system's `administrator` role (`shared_roles` config) is an Administrator; otherwise the row in `user_roles_iaudit`, which counts only while the user is staff. The relations it reads (`iauditRole`, `sharedRoles`) load once per request on the guard's user.
+  - The shared spatie tables (`roles`, `model_has_roles`, `permissions`…) belong to the other system. Read them only through `User::sharedRoles()` / `SharedRole`; never write them, and don't add the spatie package.
+  - Roles are given, changed and removed only by `AccessController`, which writes the role row and an audit trail row in one transaction. It refuses your own row and giving a role to a Nutrastat administrator; removing a row always works.
 
 ## Files and PDF
 
@@ -109,6 +114,7 @@ These add backend specifics to the principles in `CLAUDE.md`. They describe what
 - Every panel write to `questions_iaudit` goes through `record($action, $note, fn () => …)`: the question form, retire, reactivate, delete, the import commit and restore. It locks the latest version first, then reads the bank, so it must be the outermost transaction. A new writer must use it too, or its change is missing from history.
 - Only the fields the panel edits are versioned (`QuestionVersionService::FIELDS`): section, heading, subheading, category, wording, answer options, priority, status, plus hidden or not. Report text, criteria, templates and the other workbook columns are not.
 - A restore never removes a row: a question that isn't in the restored version is hidden when it has no answers and retired when it has. A restore is itself a new version.
+- `storeVersion()` also writes the audit trail (`audit_trail_iaudit`, `AuditTrailIaudit`) through `storeTrail()`, in the same transaction, from the before and after states it already has: one row per changed question (created, updated, retired, reactivated, deleted; restored and removed for a restore), a summary row for an import or a restore, and one row for v1. A new writer that goes through `record()` gets its trail rows for free.
 
 ## Not in use
 

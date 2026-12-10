@@ -58,7 +58,7 @@ Reference/lookup data (questions, departments, headings, trap/EFK locations, etc
 | GET | `/questions/import` | `ExcelImportController@showImportForm` | `auth`,`verified` | `questions.import.show` |
 | POST | `/questions/import` | `ExcelImportController@import` | `auth`,`verified` | `questions.import.store` |
 
-`routes/auth.php` pulls in standard Breeze auth routes (register, login, password reset/confirm, email verification, logout).
+`routes/auth.php` pulls in standard Breeze auth routes (login, password reset/confirm, email verification, logout). Registration was removed on 2026-12-10.
 
 **`routes/api.php`** (stateless, Sanctum bearer tokens)
 
@@ -102,7 +102,7 @@ Reference/lookup data (questions, departments, headings, trap/EFK locations, etc
 
 **`ExcelImportController`** (`app/Http/Controllers/ExcelImportController.php`) — admin question-bank import (`GET/POST /questions/import`). Detects the Data sheet by a `Criteria=Template` + `Title=Audit Report` marker row, then runs `QuestionDataSheetImport` (via `QuestionWorkbookImport`). Re-import upserts by `[template, short_code]` so existing `question_id`s (and any `answers_iaudit` rows pointing at them) stay intact; questions dropped from the sheet are deleted only when they have no answers, otherwise `is_active` is set false. Seeded lookup imports still live in `app/Imports/*` driven by seeders.
 
-**`Auth/*`** — stock Breeze auth controllers (registration, login, password reset/confirm, email verification).
+**`Auth/*`** — stock Breeze auth controllers (login, password reset/confirm, email verification).
 
 ### Models & Relationships (`app/Models`)
 

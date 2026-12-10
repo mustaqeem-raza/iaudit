@@ -125,14 +125,18 @@
                 @endif
 
                 @if ($restorable > 0)
-                    <form method="POST" action="{{ route('versions.restore', $selected->id) }}" class="row"
-                          data-confirm="Create v{{ $nextVersion }} with the content of v{{ $selected->number }}?">
-                        @csrf
-                        {{-- The version this page was drawn at: the restore is refused if the bank has moved on. --}}
-                        <input type="hidden" name="expected" value="{{ $latest }}">
-                        <button class="btn primary" type="submit">Restore this version</button>
-                        <span class="sub">Creates v{{ $nextVersion }}. v{{ $latest }} and every earlier version are kept.</span>
-                    </form>
+                    @can('restore-versions')
+                        <form method="POST" action="{{ route('versions.restore', $selected->id) }}" class="row"
+                              data-confirm="Create v{{ $nextVersion }} with the content of v{{ $selected->number }}?">
+                            @csrf
+                            {{-- The version this page was drawn at: the restore is refused if the bank has moved on. --}}
+                            <input type="hidden" name="expected" value="{{ $latest }}">
+                            <button class="btn primary" type="submit">Restore this version</button>
+                            <span class="sub">Creates v{{ $nextVersion }}. v{{ $latest }} and every earlier version are kept.</span>
+                        </form>
+                    @else
+                        <p class="sub">{{ Gate::inspect('restore-versions')->message() }}</p>
+                    @endcan
                 @endif
             </section>
         </div>

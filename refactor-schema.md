@@ -422,6 +422,8 @@ whether to pull a fresh question bank. Nothing today exposes this.
 
 ## 8. Admin-side access control (new requirement)
 
+> **Superseded by Week 4 (2026-12-10).** Roles were built without spatie, in iAudit's own `user_roles_iaudit` table, with gates from `config/database-management.php`; see `docs/week-4-plan.md`. The text below is the earlier proposal.
+
 Confirmed nothing like this exists today: no `spatie/*permission*` package in
 `composer.json`, no `role` column or relation on `App\Models\User`, no
 `app/Http/Middleware` directory at all. Every authenticated user is

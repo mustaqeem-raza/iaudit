@@ -4,10 +4,17 @@
             <div>
                 <h2>Audit questions</h2>
                 <p class="sub">{{ $totalCount }} questions, {{ $activeCount }} active</p>
+                @cannot('edit-questions')
+                    <p class="sub">{{ Gate::inspect('edit-questions')->message() }}</p>
+                @endcannot
             </div>
             <div class="row">
-                <a class="btn" href="{{ route('questions.export', 'csv') }}">Export CSV</a>
-                <a class="btn primary" href="{{ route('questions.create') }}">Add question</a>
+                @can('import-export')
+                    <a class="btn" href="{{ route('questions.export', 'csv') }}">Export CSV</a>
+                @endcan
+                @can('edit-questions')
+                    <a class="btn primary" href="{{ route('questions.create') }}">Add question</a>
+                @endcan
             </div>
         </div>
 
@@ -75,23 +82,25 @@
                             </td>
                             <td>
                                 <div class="acts">
-                                    <a class="btn sm" href="{{ route('questions.edit', $question->question_id) }}">Edit</a>
+                                    <a class="btn sm" href="{{ route('questions.edit', $question->question_id) }}">@can('edit-questions') Edit @else View @endcan</a>
 
-                                    <form method="POST" action="{{ route($question->is_active ? 'questions.retire' : 'questions.reactivate', $question->question_id) }}">
-                                        @csrf
-                                        @method('PATCH')
-                                        <button class="btn sm" type="submit">{{ $question->is_active ? 'Retire' : 'Reactivate' }}</button>
-                                    </form>
+                                    @can('retire-questions')
+                                        <form method="POST" action="{{ route($question->is_active ? 'questions.retire' : 'questions.reactivate', $question->question_id) }}">
+                                            @csrf
+                                            @method('PATCH')
+                                            <button class="btn sm" type="submit">{{ $question->is_active ? 'Retire' : 'Reactivate' }}</button>
+                                        </form>
+                                    @endcan
 
                                     {{-- Answered questions can only be retired, so past audits keep them. --}}
-                                    @unless ($question->answers_exists)
+                                    @if (! $question->answers_exists && Auth::user()->can('delete-questions'))
                                         <form method="POST" action="{{ route('questions.destroy', $question->question_id) }}"
                                               data-confirm="Delete question {{ $question->displayCode() }}?">
                                             @csrf
                                             @method('DELETE')
                                             <button class="btn sm" type="submit">Delete</button>
                                         </form>
-                                    @endunless
+                                    @endif
                                 </div>
                             </td>
                         </tr>

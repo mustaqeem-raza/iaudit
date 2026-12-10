@@ -336,6 +336,9 @@
 
             <div class="row">
                 <a class="btn primary" href="{{ route('versions.show', $result['versionId']) }}">See version history</a>
+                @can('view-audit-trail')
+                    <a class="btn" href="{{ route('audit-trail.index') }}">See the audit trail</a>
+                @endcan
                 <a class="btn" href="{{ route('questions.index') }}">See questions</a>
                 <a class="btn" href="{{ route('questions.import.show') }}">Import another file</a>
             </div>

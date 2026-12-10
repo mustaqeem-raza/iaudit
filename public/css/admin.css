@@ -17,10 +17,11 @@
  *   9. Tables
  *  10. Pagination    "Showing x to y of z" and page numbers
  *  11. Guest pages   login, password reset, error pages
- *  12. Overview      hero, live numbers, feature list
+ *  12. Overview      hero, live numbers
  *  13. Import        steps, start box, result tiles, two-way toggle
  *  14. Versions      version list, compare panel, before/after values
- *  15. Small screens
+ *  15. Audit trail   action filter chips
+ *  16. Small screens
  *
  * Rules: use the tokens below, never a raw colour. Add a class here rather
  * than an inline style.
@@ -255,6 +256,19 @@ textarea { width: 100%; min-height: 84px; resize: vertical; }
 .form { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
 .form .wide { grid-column: 1 / -1; }
 
+/* Groups a form's fields so they can be disabled together (a read-only question) */
+fieldset { margin: 0; padding: 0; border: 0; min-width: 0; }
+/* A disabled field reads as read only. The control rule at the top of this section sets every
+   background, so inputs and textareas would otherwise keep the editable look while selects fade
+   (browsers also dim a disabled select with opacity); the input selector repeats its :not()s to
+   outrank that rule. */
+input:not([type=checkbox]):not([type=radio]):not([type=hidden]):disabled, select:disabled, textarea:disabled {
+    background: var(--surface2);
+    color: var(--muted);
+    opacity: 1;
+    cursor: not-allowed;
+}
+
 .check { display: inline-flex; align-items: center; gap: 8px; color: var(--muted); font-size: 13px; }
 
 /* 8. Messages -------------------------------------------------------------- */
@@ -343,11 +357,6 @@ table.data tr.retired td { opacity: .6; }
 .stats div { display: flex; justify-content: space-between; gap: 8px; padding-top: 6px; border-top: 1px solid var(--line); }
 .stats dt { color: var(--muted); }
 .stats dd { margin: 0; font-weight: 600; text-align: right; }
-
-/* The feature list: each feature on the left, its status and link on the right */
-.features { display: flex; flex-direction: column; gap: 6px; margin: 0; padding: 0; list-style: none; }
-.features li { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; padding-top: 6px; border-top: 1px solid var(--line); font-size: 13px; }
-.features li > span { min-width: 0; }
 
 /* 13. Import --------------------------------------------------------------- */
 /* Step marker: <ol class="steps"><li class="step done"><i>✓</i>Upload file</li>… */
@@ -456,7 +465,24 @@ table.data tr.retired td { opacity: .6; }
 .dlist { display: flex; flex-direction: column; gap: 6px; }
 .dli { display: flex; flex-direction: column; gap: 6px; padding: 8px 10px; border: 1px solid var(--line); border-radius: var(--radius-control); font-size: 13px; }
 
-/* 15. Small screens -------------------------------------------------------- */
+/* 15. Audit trail ---------------------------------------------------------- */
+/* Action filter: <nav class="chips"><a class="chip" aria-current="true">All</a>…</nav> */
+.chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.chip {
+    padding: 4px 11px;
+    border: 1px solid var(--line);
+    border-radius: 999px;
+    background: var(--surface);
+    color: var(--muted);
+    font-size: 12.5px;
+    font-weight: 600;
+    text-decoration: none;
+    white-space: nowrap;
+}
+.chip:hover { background: var(--surface2); }
+.chip[aria-current="true"] { border-color: var(--teal); background: var(--teal-bg); color: var(--teal-text); }
+
+/* 16. Small screens -------------------------------------------------------- */
 @media (max-width: 900px) {
     .shell { grid-template-columns: minmax(0, 1fr); }
     .side { position: static; flex-direction: row; align-items: center; gap: 10px; padding: 10px; overflow-x: auto; }
