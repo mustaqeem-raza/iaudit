@@ -49,6 +49,8 @@ class QuestionController extends Controller
         $questions = QuestionIaudit::questionRows()
             ->with(['department', 'heading', 'subHeading'])
             ->withExists('answers')
+            // The version each question last changed in: the list's "Changed" column.
+            ->withMax('versions', 'number')
             ->when($search !== '', fn ($query) => $query->where(fn ($query) => $query
                 ->where('question_text', 'like', "%{$search}%")
                 ->orWhere('short_code', 'like', "%{$search}%")))
@@ -67,6 +69,7 @@ class QuestionController extends Controller
             'statuses'      => self::STATUSES,
             'answerOptions' => QuestionIaudit::ANSWER_OPTIONS,
             'priorities'    => QuestionIaudit::PRIORITIES,
+            'templateLabel' => QuestionIaudit::templatesLabel(),
             'totalCount'    => QuestionIaudit::questionRows()->count(),
             'activeCount'   => QuestionIaudit::questionRows()->active()->count(),
         ]);
@@ -195,15 +198,30 @@ class QuestionController extends Controller
             return back()->with('error', 'The question could not be deleted. Please try again.');
         }
 
-        return back()->with('success', "Question {$question->displayCode()} deleted." . $this->savedAs($version));
+        // The version before the delete still holds the question, so a restore brings it back.
+        return back()->with('success', "Question {$question->displayCode()} deleted." . $this->savedAs($version)
+            . ($version ? ' v' . ($version->number - 1) . ' still holds it.' : ''));
     }
 
     /** The add and edit pages share one form. */
     private function form(QuestionIaudit $question): View
     {
+        $templates = QuestionIaudit::templateCodes();
+
         return view('questions.form', [
             'question'      => $question,
-            'templates'     => QuestionIaudit::templateCodes(),
+            'templates'     => $templates,
+            // The ID a new question is likely to get, shown read only as the prototype does. It is
+            // only read here; the code is assigned when the question is saved. With several
+            // templates it depends on the one chosen, so none is shown.
+            'nextCode'      => ! $question->exists && $templates->count() === 1
+                ? (new QuestionReferenceData())->nextScreenCode($templates->first())
+                : null,
+            // The read-only Template field beside ID: the question's own template (none for a
+            // legacy row), or the only one there is when adding. With several, a dropdown shows.
+            'templateLabel' => $question->exists
+                ? ($question->template ? QuestionIaudit::templateLabel($question->template) : null)
+                : ($templates->count() === 1 ? QuestionIaudit::templateLabel($templates->first()) : null),
             'departments'   => DepartmentIaudit::orderBy('name')->get(['department_id', 'name']),
             'headings'      => HeadingIaudit::with(['subCategories' => fn ($query) => $query->orderBy('name')])
                 ->orderBy('name')

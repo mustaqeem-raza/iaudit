@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Support\Collection;
 
@@ -86,6 +87,17 @@ class QuestionIaudit extends Model
         return $this->hasMany(AnswerIaudit::class, 'question_id', 'question_id');
     }
 
+    /**
+     * The versions that changed this question (Week 3 history), through their
+     * items. v1 holds every question, so once history has started each one has
+     * at least one. Read with withMax('versions', 'number') for the version a
+     * question last changed in.
+     */
+    public function versions(): BelongsToMany
+    {
+        return $this->belongsToMany(QuestionVersionIaudit::class, 'question_version_items_iaudit', 'question_id', 'version_id', 'question_id', 'id');
+    }
+
     /** The code shown on screen: short_code, or the id for legacy rows that have none. */
     public function displayCode(): string
     {
@@ -101,6 +113,29 @@ class QuestionIaudit extends Model
         $codes = static::withTrashed()->whereNotNull('template')->distinct()->orderBy('template')->pluck('template');
 
         return $codes->isEmpty() ? collect([self::DEFAULT_TEMPLATE]) : $codes;
+    }
+
+    /**
+     * What the database management pages call the question bank, as the
+     * prototype's header does ("IPM Audit Template"): the template's readable
+     * name from config (template_labels), or its code when it has none. With
+     * more than one template, how many there are.
+     */
+    public static function templatesLabel(): string
+    {
+        $codes = static::templateCodes();
+
+        if ($codes->count() > 1) {
+            return $codes->count() . ' templates';
+        }
+
+        return static::templateLabel($codes->first());
+    }
+
+    /** One template's readable name from config (template_labels), or its code when it has none. */
+    public static function templateLabel(string $code): string
+    {
+        return config('database-management.template_labels')[$code] ?? $code;
     }
 
     public function criteria()

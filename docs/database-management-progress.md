@@ -352,6 +352,8 @@ Found while building:
 | 2026-12-11 | **`/dashboard` sends each user to the first page they may open:** Audits for Administrators, the Overview for Directors and IPM Consultants, otherwise a "No access yet" page in the app layout, so Log out stays reachable (the 403 page has no Log out). | Developer |
 | 2026-12-11 | **Long dropdowns are searchable: you type inside the dropdown.** Any `<select>` with 6 or more choices becomes a text box that lists the matching choices: Person, Section, Heading, Subheading, the section filter and the import's column mapping today. Short lists (Yes/No, Priority, Status, Role, Template) stay native. Plain script in the layout, no library; the real select stays in the form, so nothing sent or validated changes. | Project owner |
 | 2026-12-11 | **The Person list keeps only Nutrastat staff without a role** (16 of 1,741 accounts locally), as decided on 2026-12-10. Ship (1,513) and head-office (208) logins can't hold a role. | Project owner |
+| 2026-12-11 | **The panel follows the prototype's remaining details:**<br>• the Questions list's Changed column (the last version that changed each question);<br>• the template and live version at the start of each database-management header and in a sidebar block between the menu and the account;<br>• a read-only ID field first on the question form (the next `NEW###` code when adding);<br>• the dry run's conflict naming the version that changed it;<br>• the prototype's wording: "Database management" under the logo and as the Overview title, the "ID" column, "Save as new version", "Delete question X permanently?" and "vN still holds it".<br>The template's readable name is `template_labels` in `config/database-management.php` ("IPM Audit Template" for `ARTEMPLATE`), because the database holds only the code. The Overview's Templates stat uses it too, and its NEW stat says "ID". Row buttons now wrap as in the prototype: the new column had pushed Reactivate and Delete out of the table. ~~On the question form, Category spans the row when no Template field shows, so the ID field leaves no hole in the grid.~~ Replaced on 2026-12-12 (below). The deliberate differences stay: pages not pop-ups, hidden not disabled buttons, messages at the top not a toast, the Filter button~~, and the Access matrix's "Allowed" and "(you)"~~ (the matrix was replaced on 2026-12-12, below). | Project owner |
+| 2026-12-12 | **The rest of the prototype's screens are aligned too:**<br>• the Access matrix shows ✓ and – (each with a spoken name) and highlights your role's column, instead of "Allowed" and "(you)";<br>• the question form's first row is ID and Template, both read only (Template is a dropdown only when adding with several templates), so every field keeps its half-width pair;<br>• the Template dropdowns (question form, import mapping) show readable names;<br>• the Audit trail's Version cell is a number cell;<br>• the prototype's wording: "New question", "Edit X", "Import and export" and "Dry run before committing".<br>Checked and left as they are: the prototype-only parts ("Viewing as", "Reset demo", the sample-data banner, the Option A/B overview, the Phase 2 note on Access, the sample import file, the export preview) and the panel's own ways (a 403 instead of a "not available" card, paging, the confirm box). | Project owner |
 
 ## Open questions for the client
 
@@ -409,8 +411,9 @@ Found while building:
   - Week 1: question management, the plain-HTML cleanup, error pages, the `/` redirect, the Overview page and this file (commit `2bd6a9c`);
   - Week 2: the import and export engine, the Overview for admin users, the switched-off old import (commit `c3c78f6`);
   - Week 3: version history, the dry run, restore, and this file's Week 3 updates (commit `ee58691`);
-  - Week 4: the audit trail, roles and access, the v1 filter, `/dashboard`, `view-audits`, `docs/week-4-plan.md` and `docs/admin-guide.md` (commit `606e3af`).
-- **Not committed yet:** the searchable dropdowns of 2026-12-11 (`layouts/app.blade.php`, `admin.css` section 16 and their doc lines), and this file's updates since `606e3af`.
+  - Week 4: the audit trail, roles and access, the v1 filter, `/dashboard`, `view-audits`, `docs/week-4-plan.md` and `docs/admin-guide.md` (commit `606e3af`);
+  - the searchable dropdowns and the prototype comparison's doc updates of 2026-12-11 (commit `89c8eb2`).
+- **Not committed yet:** the remaining mockup details of 2026-12-11 (see the Decisions log): the Changed column, the live template and version in the header and sidebar, the read-only ID field, the conflict's version, the wording, the wrapping row buttons, and their doc lines.
 - **Deploying Week 1:**
   1. Run `php artisan migrate`. There are two additive migrations; the answer-wording backfill is included.
   2. Run `php artisan view:clear` and `php artisan config:clear`.
@@ -481,3 +484,34 @@ Found while building:
 - **2026-12-11** Long dropdowns made searchable (any `<select>` with 6+ choices; script in `layouts/app.blade.php`, CSS section 16 "Searchable dropdown"). Checked in headless Chromium on the real pages (24 checks: typing, every-word matching, arrow keys, Enter, Escape, "No matches", grouped Subheading, required Person, the read-only form, the import mapping inside its table), with screenshots in light and dark; the server-side Week 4 run still passes (64 checks), tables unchanged.
 - **2026-12-11** Prototype (`iAudit_Revamp.html`) and delivery plan compared with the build: the screens match. Open questions 1, 2, 3, 5, 6 and 8 updated with what the plan and the prototype say, and question 10 added. Week 4 recorded as committed (`606e3af`). The prototype's file name corrected here, in `.claude/rules/frontend.md` and in `admin.css`.
 - **2026-12-11** Local clean-up (local database only) of the reverted shared-roles approach: the six `iaudit …` rows in the shared `roles` table, their two `model_has_roles` rows (on the Test IPM Consultant) and the orphan `migrations` record for `2026_12_10_000001` were removed; `roles` now matches the pre-Week-4 snapshot exactly. The Administrator test login (1760) is named "Test Administrator". The three test logins keep their roles.
+- **2026-12-11** Prototype's remaining details aligned (Decisions log, same day). The work:
+  - `template_labels` added to config;
+  - `QuestionIaudit::versions()`, `templatesLabel()` and `templateLabel()`;
+  - `AppLayout` passes `$bank` for the header and the sidebar's `.live` block;
+  - the Changed column and ID field, the conflict's version, and the wording;
+  - the Overview's Templates and "With a NEW ID" stats;
+  - Category spans the form row when the grid would leave a hole;
+  - `.acts` now wraps.
+
+  Checks:
+  - an end-to-end run as each test login, 105 checks: headers, sidebar, Overview stats, the Changed values against the database, the ID field, the form grid, the Consultant's read-only form, and the add, delete, export, edit and re-import dry run inside a rolled-back transaction;
+  - a separate checker against the UI checklist, calibrated first on a copy with one planted difference, which it found. Its three findings were fixed: the Overview's template name, the NEW stat's wording and the form grid's hole;
+  - tables and both API responses unchanged;
+  - screenshots in light, dark and 800px;
+  - the table overflow measured in Chromium (95–107px before wrapping, 0 after).
+
+  The first check run's logout gave the local test login 1760 a new `remember_token` (local database only, no other column). The scripts now leave it alone.
+- **2026-12-12** The prototype's other screens compared with the panel (Audit trail, Access, Questions, Import, Versions, the page frame). The gaps were fixed (Decisions log, same day):
+  - the Access matrix's ✓ and – marks and the highlighted role column (`table.data.matrix`, `.me`, `.yes`, `.no` in `admin.css` section 9);
+  - the form's ID | Template row (`QuestionController::form()` passes `templateLabel`);
+  - readable names in the Template dropdowns;
+  - the Audit trail's `td.num` Version cell;
+  - the Import and form wording.
+
+  Checks:
+  - the end-to-end run as each test login, now 123 checks: the Access marks and highlighted column, the form's first row and titles, the Import wording, the Version cell, and both Template dropdowns with a second template inside the rolled-back transaction;
+  - tables, `users` and both API responses unchanged;
+  - screenshots in light, dark and 800px;
+  - a separate checker, calibrated on a copy with one planted difference.
+
+  The local bank moved from v2 to v4 between sessions: a retire and an edit by the Test Director login.

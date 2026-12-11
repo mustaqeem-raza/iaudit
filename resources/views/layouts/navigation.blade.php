@@ -43,6 +43,15 @@
         @endforeach
     </nav>
 
+    {{-- The live question bank, as in the prototype; $bank comes from AppLayout, null without database management. --}}
+    @if ($bank)
+        <div class="live">
+            <b>{{ $bank['template'] }}</b>
+            {{ $bank['version'] ? 'Live version v' . $bank['version'] : 'No versions yet' }}<br>
+            {{ $bank['active'] }} active {{ Str::plural('question', $bank['active']) }}
+        </div>
+    @endif
+
     {{-- Signed-in user. users has first_name/last_name, not name. --}}
     <div class="account">
         <div class="account-name">

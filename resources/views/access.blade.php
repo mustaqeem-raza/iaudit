@@ -7,16 +7,18 @@
     <section class="card stack">
         <div>
             <h2>Roles and permissions</h2>
-            <p class="sub">Access to database administration is limited to authorised users. You are signed in as {{ $roles[$myRole] }}.</p>
+            <p class="sub">Access to database administration is limited to authorised users. You are signed in as {{ $roles[$myRole] }}; your role is highlighted.</p>
         </div>
 
+        {{-- The mockup's matrix: ✓ or –, the signed-in role's column highlighted. role="img" gives each
+             mark its spoken name; the sentence above names the role, so the highlight isn't colour alone. --}}
         <div class="tablewrap">
-            <table class="data">
+            <table class="data matrix">
                 <thead>
                     <tr>
                         <th>Capability</th>
                         @foreach ($roles as $key => $label)
-                            <th>{{ $label }}{{ $key === $myRole ? ' (you)' : '' }}</th>
+                            <th @class(['me' => $key === $myRole])>{{ $label }}</th>
                         @endforeach
                     </tr>
                 </thead>
@@ -25,7 +27,13 @@
                         <tr>
                             <td>{{ $permission['label'] }}</td>
                             @foreach ($roles as $key => $label)
-                                <td>{{ in_array($key, $permission['roles'], true) ? 'Allowed' : '—' }}</td>
+                                <td @class(['me' => $key === $myRole])>
+                                    @if (in_array($key, $permission['roles'], true))
+                                        <span class="yes" role="img" aria-label="Allowed">&#10003;</span>
+                                    @else
+                                        <span class="no" role="img" aria-label="Not allowed">&ndash;</span>
+                                    @endif
+                                </td>
                             @endforeach
                         </tr>
                     @endforeach

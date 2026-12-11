@@ -21,7 +21,7 @@
         <div class="spread">
             <div>
                 <h2>Audit trail</h2>
-                <p class="sub">{{ $entries->total() }} recorded {{ Str::plural('action', $entries->total()) }}, newest first</p>
+                <p class="sub">{{ $entries->total() }} recorded {{ Str::plural('action', $entries->total()) }} with user, time and before and after values.</p>
             </div>
 
             {{-- Links, so the filter stays in the URL and in the page links. --}}
@@ -60,7 +60,7 @@
                                     {{ $entry->detail }}
                                 @endif
                             </td>
-                            <td>
+                            <td class="num">
                                 @if ($entry->version)
                                     <a href="{{ route('versions.show', $entry->version_id) }}">v{{ $entry->version->number }}</a>
                                 @else

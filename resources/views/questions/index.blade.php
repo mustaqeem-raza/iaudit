@@ -3,7 +3,7 @@
         <div class="spread">
             <div>
                 <h2>Audit questions</h2>
-                <p class="sub">{{ $totalCount }} questions, {{ $activeCount }} active</p>
+                <p class="sub">{{ $templateLabel }} · {{ $totalCount }} questions, {{ $activeCount }} active · every save becomes a version.</p>
                 @cannot('edit-questions')
                     <p class="sub">{{ Gate::inspect('edit-questions')->message() }}</p>
                 @endcannot
@@ -21,7 +21,7 @@
         {{-- Filters are a plain GET form, so they stay in the URL and in the page links. --}}
         <form method="GET" action="{{ route('questions.index') }}" class="row">
             <input type="search" name="search" value="{{ request('search') }}" class="grow"
-                   placeholder="Search wording or code" aria-label="Search questions">
+                   placeholder="Search questions or IDs" aria-label="Search questions">
 
             <select name="department" aria-label="Filter by section">
                 <option value="">All sections</option>
@@ -48,12 +48,13 @@
             <table class="data">
                 <thead>
                     <tr>
-                        <th>Code</th>
+                        <th>ID</th>
                         <th>Section</th>
                         <th>Question</th>
                         <th>Answers</th>
                         <th>Priority</th>
                         <th>Status</th>
+                        <th>Changed</th>
                         <th>Actions</th>
                     </tr>
                 </thead>
@@ -80,6 +81,8 @@
                                     {{ $question->is_active ? 'Active' : 'Retired' }}
                                 </span>
                             </td>
+                            {{-- The version it last changed in; none before version history started. --}}
+                            <td class="num">{{ $question->versions_max_number ? 'v' . $question->versions_max_number : '—' }}</td>
                             <td>
                                 <div class="acts">
                                     <a class="btn sm" href="{{ route('questions.edit', $question->question_id) }}">@can('edit-questions') Edit @else View @endcan</a>
@@ -95,7 +98,7 @@
                                     {{-- Answered questions can only be retired, so past audits keep them. --}}
                                     @if (! $question->answers_exists && Auth::user()->can('delete-questions'))
                                         <form method="POST" action="{{ route('questions.destroy', $question->question_id) }}"
-                                              data-confirm="Delete question {{ $question->displayCode() }}?">
+                                              data-confirm="Delete question {{ $question->displayCode() }} permanently?">
                                             @csrf
                                             @method('DELETE')
                                             <button class="btn sm" type="submit">Delete</button>
@@ -106,7 +109,7 @@
                         </tr>
                     @empty
                         <tr>
-                            <td colspan="7" class="empty">No questions match these filters.</td>
+                            <td colspan="8" class="empty">No questions match these filters.</td>
                         </tr>
                     @endforelse
                 </tbody>

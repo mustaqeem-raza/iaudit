@@ -8,8 +8,8 @@
 @endphp
 
 <x-app-layout
-    :title="$editing ? ($readOnly ? 'Question ' : 'Edit question ') . $question->displayCode() : 'Add question'"
-    :subtitle="$editing ? 'Each save is kept as a version you can restore' : 'A code such as NEW001 is assigned when you save'">
+    :title="$editing ? ($readOnly ? 'Question ' : 'Edit ') . $question->displayCode() : 'New question'"
+    :subtitle="$editing ? 'Each save is kept as a version you can restore' : 'The ID is assigned when you save'">
 
     <section class="card">
         <form method="POST" class="stack"
@@ -25,20 +25,29 @@
 
             <fieldset @disabled($readOnly)>
             <div class="form">
-                {{-- The template is fixed once a question exists; it only needs choosing when there is more than one. --}}
-                @unless ($editing)
-                    @if ($templates->count() > 1)
-                        <label class="field">Template
-                            <select name="template" required>
-                                @foreach ($templates as $template)
-                                    <option value="{{ $template }}" @selected(old('template') === $template)>{{ $template }}</option>
-                                @endforeach
-                            </select>
-                        </label>
-                    @else
+                {{-- Shown, never sent (no name): a new question's ID is assigned on save, and an ID never changes. --}}
+                <label class="field">ID
+                    <input type="text" value="{{ $editing ? $question->displayCode() : $nextCode }}" placeholder="Assigned when you save" readonly>
+                </label>
+
+                {{-- The template is fixed once a question exists; it only needs choosing when adding with more
+                     than one. Otherwise it is shown read only beside ID, so the two-column grid stays even. --}}
+                @if (! $editing && $templates->count() > 1)
+                    <label class="field">Template
+                        <select name="template" required>
+                            @foreach ($templates as $template)
+                                <option value="{{ $template }}" @selected(old('template') === $template)>{{ \App\Models\QuestionIaudit::templateLabel($template) }}</option>
+                            @endforeach
+                        </select>
+                    </label>
+                @else
+                    <label class="field">Template
+                        <input type="text" value="{{ $templateLabel }}" placeholder="—" readonly>
+                    </label>
+                    @unless ($editing)
                         <input type="hidden" name="template" value="{{ $templates->first() }}">
-                    @endif
-                @endunless
+                    @endunless
+                @endif
 
                 <label class="field">Section
                     <select name="department_id" required>
@@ -106,7 +115,7 @@
 
             <div class="row">
                 @unless ($readOnly)
-                    <button class="btn primary" type="submit">{{ $editing ? 'Save changes' : 'Add question' }}</button>
+                    <button class="btn primary" type="submit">Save as new version</button>
                 @endunless
                 <a class="btn" href="{{ route('questions.index') }}">{{ $readOnly ? 'Back' : 'Cancel' }}</a>
             </div>

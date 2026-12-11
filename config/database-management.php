@@ -43,6 +43,16 @@ return [
     ],
 
     /*
+     * Readable names for template codes, shown in the header and sidebar of the
+     * database management pages as the prototype names its template. The
+     * question bank stores only the code (questions_iaudit.template), so a
+     * code without an entry here is shown as it is.
+     */
+    'template_labels' => [
+        'ARTEMPLATE' => 'IPM Audit Template',
+    ],
+
+    /*
      * How the other Nutrastat system's roles are read (spatie tables in the
      * shared database: roles, model_has_roles). iAudit only reads them; another
      * system owns them, so they are never written from here.

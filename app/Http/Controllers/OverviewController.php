@@ -32,10 +32,11 @@ class OverviewController extends Controller
                 'Active'          => $active,
                 'Retired'         => $total - $active,
                 // Added on screen, or imported without a code: both get NEW### codes.
-                'With a NEW code' => QuestionIaudit::questionRows()
+                'With a NEW ID'   => QuestionIaudit::questionRows()
                     ->where('short_code', 'like', QuestionIaudit::SCREEN_CODE_PREFIX . '%')
                     ->count(),
-                'Templates'       => QuestionIaudit::templateCodes()->implode(', '),
+                // Readable names, as the header and sidebar show them.
+                'Templates'       => QuestionIaudit::templateCodes()->map(fn ($code) => QuestionIaudit::templateLabel($code))->implode(', '),
                 'Live version'    => $latestVersion ? 'v' . $latestVersion : 'None yet',
                 'Last import'     => $lastImport ? Carbon::parse($lastImport)->format('d M Y, H:i') : 'Never',
             ],

@@ -38,6 +38,8 @@ The sidebar shows only the pages your role can open:
 - **IPM Consultant:** Overview, Questions, Versions.
 - **No role** (ship and head-office logins included): nothing; they see "No access yet".
 
+Below the menu, the sidebar names the template, its live version and the number of active questions, for example "IPM Audit Template · Live version v12 · 300 active questions". The same template and version open the header of each Database management page.
+
 The matrix is fixed, as agreed in the delivery plan. Changing it is a change to the software, not a setting.
 
 ## The screens
@@ -48,12 +50,13 @@ Live numbers for the question bank (questions, active, retired, templates, the l
 
 ### Questions
 
-- Search, and filter by section and status. 15 questions per page.
-- **Add question**: pick the section, heading, subheading and category, write the wording, and choose the answer options and priority. A new question gets a code such as `NEW001`.
+- Search by wording or ID, and filter by section and status. 15 questions per page.
+- The **Changed** column shows the last version that changed each question, for example v12.
+- **Add question**: pick the section, heading, subheading and category, write the wording, and choose the answer options and priority. The form's first row shows the ID the new question will get, such as `NEW001` (it is assigned when you save), and its template.
 - **Edit**: change any of those fields. Without the right role the button reads **View** and the page is read only.
 - **Retire** keeps a question but stops the app from asking it. **Reactivate** brings it back.
 - **Delete** is only offered for a question that has never been answered. It hides the question; it isn't erased, so audits already on phones still submit. A question with answers can only be retired.
-- Every save is kept as a version (see Versions). The message after a save names it, for example "Saved as v13".
+- Every save (the button reads **Save as new version**) is kept as a version (see Versions). The message after a save names it, for example "Saved as v13". After a delete it also names the version before it, which still holds the question: "Saved as v13. v12 still holds it."
 
 ### Import & export
 
@@ -84,7 +87,7 @@ Who changed what, newest first: when, who, the action, the question code (or fil
 
 ### Access
 
-- Administrators only. It shows the permission matrix and who has which role, and lets you:
+- Administrators only. It shows the permission matrix (✓ allowed, – not allowed, your role's column highlighted) and who has which role, and lets you:
   - **give access**: choose a person from the list of Nutrastat staff, choose a role, then **Give access**;
   - **change** a role with the list on that person's row, then **Save**;
   - **remove** a role with **Remove**.

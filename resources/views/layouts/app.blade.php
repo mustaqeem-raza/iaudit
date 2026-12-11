@@ -11,7 +11,8 @@
                 <header class="top">
                     <div>
                         <h1>{{ $title }}</h1>
-                        <small>{{ $subtitle }}</small>
+                        {{-- On database management pages the question bank and its live version come first, as in the prototype. --}}
+                        <small>@isset($bank['header']){{ $bank['header'] }} · @endisset{{ $subtitle }}</small>
                     </div>
                 </header>
 

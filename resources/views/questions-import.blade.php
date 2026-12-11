@@ -18,10 +18,10 @@
     ];
 @endphp
 
-<x-app-layout title="Import & export" subtitle="CSV and Excel files, mapped, previewed and versioned">
+<x-app-layout title="Import & export" subtitle="Dry run before committing">
     <section class="card stack">
         <div>
-            <h2>Import &amp; export</h2>
+            <h2>Import and export</h2>
             <p class="sub">Map fields, preview the exact changes, then commit as one version.</p>
         </div>
 
@@ -83,7 +83,7 @@
                     <label class="field measure">Template for rows that don't name one
                         <select name="template" required>
                             @foreach ($templates as $template)
-                                <option value="{{ $template }}" @selected($state['template'] === $template)>{{ $template }}</option>
+                                <option value="{{ $template }}" @selected($state['template'] === $template)>{{ \App\Models\QuestionIaudit::templateLabel($template) }}</option>
                             @endforeach
                         </select>
                     </label>
@@ -248,7 +248,9 @@
                                             @endif
                                             @break
                                         @case ('conflict')
-                                            <span>Changed in the panel since v{{ $base }}, the version this file was exported from.</span>
+                                            {{-- The version the panel last changed it in, as the prototype names it. --}}
+                                            @php($changedIn = $lastChanged[$row['values']['question_id']] ?? null)
+                                            <span>Changed in {{ $changedIn ? 'v' . $changedIn : 'the panel' }} after this file was exported from v{{ $base }}.</span>
                                             @include('versions.diff', ['changes' => $row['changes']])
                                             <form method="POST" action="{{ route('questions.import.resolve') }}" class="seg" role="group" aria-label="Resolve conflict for {{ $row['code'] }}">
                                                 @csrf

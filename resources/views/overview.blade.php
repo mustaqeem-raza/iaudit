@@ -3,7 +3,7 @@
     with numbers from OverviewController. The feature list (Available / Coming
     soon) was removed on request on 2026-12-11.
 --}}
-<x-app-layout title="Overview" subtitle="The question bank at a glance">
+<x-app-layout title="Database management" subtitle="The question bank at a glance">
     <section class="card hero">
         <div>
             <h2>Audit question bank</h2>

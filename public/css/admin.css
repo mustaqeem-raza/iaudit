@@ -151,10 +151,13 @@ button, input, select, textarea { font: inherit; color: inherit; }
     stroke-linejoin: round;
 }
 
+/* The live question bank (template, live version, active questions), from the mockup's sidebar */
+.live { padding: 12px 6px 0; border-top: 1px solid var(--line); color: var(--muted); font-size: 12px; }
+
 /* Signed-in user block at the bottom of the sidebar */
 .account { display: flex; flex-direction: column; gap: 6px; padding: 12px 6px 0; border-top: 1px solid var(--line); color: var(--muted); font-size: 12px; }
 .account-name { overflow-wrap: anywhere; }
-.account-name b { display: block; color: var(--fg); font-size: 13px; }
+.live b, .account-name b { display: block; color: var(--fg); font-size: 13px; }
 .account-links { display: flex; white-space: nowrap; }
 
 .content { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
@@ -269,6 +272,11 @@ input:not([type=checkbox]):not([type=radio]):not([type=hidden]):disabled, select
     opacity: 1;
     cursor: not-allowed;
 }
+/* A read-only value shown in a form (the question's ID) looks like a disabled field, but can still be selected and copied. */
+input:not([type=checkbox]):not([type=radio]):not([type=hidden])[readonly] {
+    background: var(--surface2);
+    color: var(--muted);
+}
 
 .check { display: inline-flex; align-items: center; gap: 8px; color: var(--muted); font-size: 13px; }
 
@@ -306,8 +314,15 @@ table.data td.q { min-width: 220px; }           /* long text such as question wo
 table.data td.empty { padding: 24px; color: var(--muted); text-align: center; }
 table.data tr.retired td { opacity: .6; }
 
-.acts { display: flex; gap: 4px; }               /* row buttons, kept on one line */
+.acts { display: flex; flex-wrap: wrap; gap: 4px; } /* row buttons; wrap rather than push the table wider (mockup) */
 .acts form { display: contents; }
+
+/* Permission matrix (Access), as in the mockup: ✓ or –, the signed-in role's column highlighted. */
+table.data.matrix td, table.data.matrix th { text-align: center; } /* outranks table.data th's left */
+table.data.matrix td:first-child, table.data.matrix th:first-child { text-align: left; }
+table.data.matrix .me { background: var(--teal-bg); }
+.yes { color: var(--good); font-weight: 700; }
+.no { color: var(--muted); }
 
 /* 10. Pagination ----------------------------------------------------------- */
 /* resources/views/pagination.blade.php: "Showing 1 to 15 of 80" + page numbers */
@@ -528,7 +543,7 @@ table.data tr.retired td { opacity: .6; }
 @media (max-width: 900px) {
     .shell { grid-template-columns: minmax(0, 1fr); }
     .side { position: static; flex-direction: row; align-items: center; gap: 10px; padding: 10px; overflow-x: auto; }
-    .brand small, .account-name { display: none; }
+    .brand small, .account-name, .live { display: none; }
     .account { flex-direction: row; padding: 0; border-top: 0; }
     .nav { flex-direction: row; }
     .nav-btn { width: auto; white-space: nowrap; }

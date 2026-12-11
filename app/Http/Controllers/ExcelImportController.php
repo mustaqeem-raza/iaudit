@@ -233,6 +233,16 @@ class ExcelImportController extends Controller
             ->when($show !== 'changes', fn ($rows) => $rows->where('status', $show))
             ->values();
         $page = LengthAwarePaginator::resolveCurrentPage();
+        $pageRows = $shown->forPage($page, self::PER_PAGE)->values();
+
+        // The version each conflict on this page was last changed in, so the row can name it
+        // ("Changed in v7 after this file was exported from v4"). One query, only when needed.
+        $conflictIds = $pageRows->where('status', 'conflict')->pluck('values.question_id')->all();
+        $lastChanged = $conflictIds === [] ? [] : QuestionIaudit::withTrashed()
+            ->whereIn('question_id', $conflictIds)
+            ->withMax('versions', 'number')
+            ->pluck('versions_max_number', 'question_id')
+            ->all();
 
         // Columns left unmapped, so the admin sees what this import won't change.
         // The workbook's Criteria column is only used to leave rows out.
@@ -250,7 +260,7 @@ class ExcelImportController extends Controller
         return $this->page(3, [
             'state'          => $state,
             'rows'           => new LengthAwarePaginator(
-                $shown->forPage($page, self::PER_PAGE)->values(),
+                $pageRows,
                 $shown->count(),
                 self::PER_PAGE,
                 $page,
@@ -262,6 +272,7 @@ class ExcelImportController extends Controller
             'modes'          => self::MODES,
             'counts'         => ['changes' => count($checked['rows']) - $counts['unchanged']] + $counts,
             'useFile'        => $useFile,
+            'lastChanged'    => $lastChanged,
             'retiring'       => $retiring,
             'commitCount'    => $counts['new'] + $counts['changed'] + count($useFile) + $retiring,
             'checkedVersion' => $checkedVersion,
