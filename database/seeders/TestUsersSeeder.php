@@ -5,19 +5,35 @@ namespace Database\Seeders;
 use App\Models\User;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 use RuntimeException;
 
-class LocalTestUsersSeeder extends Seeder
+class TestUsersSeeder extends Seeder
 {
+    private const STAGING_HOST = 'audit.mustaqeemraza.com';
+
     public function run(): void
     {
-        $this->guardLocalDatabase();
-
         if ($this->command === null) {
             throw new RuntimeException('Run this seeder through Artisan so it can prompt for the test password.');
         }
 
-        $password = $this->command->secret('Enter the shared password for these local test users (type test12345)');
+        $target = $this->guardDatabaseTarget();
+
+        if ($target === 'staging') {
+            $connection = config('database.default');
+            $host = config("database.connections.{$connection}.host");
+            $database = config("database.connections.{$connection}.database");
+
+            if (! $this->command->confirm(
+                "Write the test users to {$database} on {$host} for https://" . self::STAGING_HOST . '?',
+                false
+            )) {
+                throw new RuntimeException('Staging test-user seeding was not confirmed. No users were changed.');
+            }
+        }
+
+        $password = $this->command->secret('Enter the shared password for these test users (type test12345)');
         if (! is_string($password) || $password === '') {
             throw new RuntimeException('A password is required for the local test users.');
         }
@@ -57,20 +73,34 @@ class LocalTestUsersSeeder extends Seeder
             );
         });
 
-        $this->command?->info('Local iAudit test users are ready. Assign Nutrastat and iAudit roles through their respective systems.');
+        $this->command?->info('Test users are ready. Assign Nutrastat and iAudit roles through their respective systems.');
     }
 
-    private function guardLocalDatabase(): void
+    private function guardDatabaseTarget(): string
     {
-        $host = config('database.connections.mysql.host');
+        $connection = config('database.default');
+        $host = config("database.connections.{$connection}.host");
+        $appUrl = parse_url((string) config('app.url'));
+        $appUrlHost = strtolower($appUrl['host'] ?? '');
+        $appUrlScheme = strtolower($appUrl['scheme'] ?? '');
 
-        if (! app()->environment('local')
-            || config('database.default') !== 'mysql'
-            || ! in_array($host, ['127.0.0.1', 'localhost', '::1'], true)) {
-            throw new RuntimeException(
-                'LocalTestUsersSeeder is restricted to a local MySQL database on loopback. No users were changed.'
-            );
+        if ($connection !== 'mysql') {
+            throw new RuntimeException('TestUsersSeeder requires the MySQL connection. No users were changed.');
         }
+
+        if (app()->environment('local')
+            && in_array($host, ['127.0.0.1', 'localhost', '::1'], true)
+            && in_array($appUrlHost, ['127.0.0.1', 'localhost', '::1'], true)) {
+            return 'local';
+        }
+
+        if ($appUrlScheme === 'https' && $appUrlHost === self::STAGING_HOST) {
+            return 'staging';
+        }
+
+        throw new RuntimeException(
+            'TestUsersSeeder only permits a loopback local setup or the explicitly confirmed iAudit staging URL. No users were changed.'
+        );
     }
 
     private function saveTestUser(
@@ -84,11 +114,17 @@ class LocalTestUsersSeeder extends Seeder
             throw new RuntimeException("Refusing to reactivate deleted test account {$email}.");
         }
 
-        $user->forceFill([
+        $attributes = [
             'first_name' => $firstName,
             'last_name'  => $lastName,
             'email'      => $email,
             'password'   => $password,
-        ])->save();
+        ];
+
+        if (! $user->exists) {
+            $attributes['uuid'] = (string) Str::uuid();
+        }
+
+        $user->forceFill($attributes)->save();
     }
 }
