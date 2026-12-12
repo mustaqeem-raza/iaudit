@@ -51,13 +51,13 @@
                     <p class="sub">
                         {{ $rows->total() }} {{ Str::plural('person', $rows->total()) }} given a role here, and
                         {{ $sharedAdmins->count() }} Nutrastat {{ Str::plural('administrator', $sharedAdmins->count()) }}.
-                        Only Nutrastat staff can be given a role; Nutrastat administrators are Administrators here too.
+                        Nutrastat staff and configured local/staging test accounts can be given a role; Nutrastat administrators are Administrators here too.
                     </p>
                 </div>
             </div>
 
             @if ($candidates->isEmpty())
-                <p class="sub">Every Nutrastat staff member already has a role.</p>
+                <p class="sub">Every eligible staff member and test account already has a role.</p>
             @else
                 <form method="POST" action="{{ route('access.store') }}" class="stack">
                     @csrf

@@ -19,6 +19,20 @@ return [
     ],
 
     /*
+     * Test-only access bootstrap. These identities count as staff only on
+     * local development or the named staging host; production is not included.
+     */
+    'test_access' => [
+        'administrator_email' => 'iaudit.administrator@example.com',
+        'staff_emails'         => [
+            'iaudit.administrator@example.com',
+            'iaudit.director@example.com',
+            'iaudit.consultant@example.com',
+        ],
+        'staging_host'         => 'audit.mustaqeemraza.com',
+    ],
+
+    /*
      * The permission matrix, fixed as in the prototype's Access screen: gate =>
      * label and the roles allowed. AppServiceProvider defines one Gate per
      * entry, and each route checks its gate with a can: middleware. Gate names

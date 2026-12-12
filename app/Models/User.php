@@ -72,11 +72,23 @@ class User extends Authenticatable
             ->where('roles.guard_name', $shared['guard']);
     }
 
-    /** Nutrastat staff, the only users who can hold an iAudit role. users rows are soft-deleted by deleted_at. */
+    /** Nutrastat staff, plus the test accounts explicitly allowed on local/staging. */
     public function scopeStaff(Builder $query): Builder
     {
         return $query->whereNull('deleted_at')
-            ->whereHas('sharedRoles', fn ($roles) => $roles->whereIn('roles.name', config('database-management.shared_roles.staff')));
+            ->where(function (Builder $staff): void {
+                $staff->whereHas(
+                    'sharedRoles',
+                    fn ($roles) => $roles->whereIn('roles.name', config('database-management.shared_roles.staff'))
+                );
+
+                if (self::testAccessEnabled()) {
+                    $staff->orWhereIn(
+                        $staff->getModel()->qualifyColumn('email'),
+                        config('database-management.test_access.staff_emails')
+                    );
+                }
+            });
     }
 
     /** Holds the other system's administrator role, which makes them an iAudit Administrator. */
@@ -86,17 +98,22 @@ class User extends Authenticatable
             && $this->sharedRoles->contains('name', config('database-management.shared_roles.administrator'));
     }
 
-    /** Nutrastat staff: holds one of the shared staff roles. */
+    /** Nutrastat staff, or one of the explicitly allowed local/staging test accounts. */
     public function isStaff(): bool
     {
-        return $this->deleted_at === null
-            && $this->sharedRoles->pluck('name')->intersect(config('database-management.shared_roles.staff'))->isNotEmpty();
+        if ($this->deleted_at !== null) {
+            return false;
+        }
+
+        return $this->sharedRoles->pluck('name')->intersect(config('database-management.shared_roles.staff'))->isNotEmpty()
+            || (self::testAccessEnabled()
+                && in_array($this->email, config('database-management.test_access.staff_emails'), true));
     }
 
     /**
      * The user's database management role (a key of config('database-management.roles')),
      * or null for none. A Nutrastat administrator is always an Administrator; anyone
-     * else needs a role row, which counts only while they are still staff.
+     * else needs a role row and must be staff, with a test-account exception on local/staging.
      */
     public function databaseRole(): ?string
     {
@@ -107,5 +124,24 @@ class User extends Authenticatable
         $role = $this->isStaff() ? $this->iauditRole?->role : null;
 
         return $role !== null && array_key_exists($role, config('database-management.roles')) ? $role : null;
+    }
+
+    /**
+     * Test identities are treated as staff only on local development and the named staging host.
+     * This lets the seeded bootstrap Administrator use the normal Access workflow without
+     * modifying Nutrastat's shared role tables.
+     */
+    private static function testAccessEnabled(): bool
+    {
+        $url = parse_url((string) config('app.url'));
+        if (! is_array($url)) {
+            return false;
+        }
+
+        $host = strtolower($url['host'] ?? '');
+        $scheme = strtolower($url['scheme'] ?? '');
+
+        return (app()->environment('local') && in_array($host, ['127.0.0.1', 'localhost', '::1'], true))
+            || ($scheme === 'https' && $host === config('database-management.test_access.staging_host'));
     }
 }

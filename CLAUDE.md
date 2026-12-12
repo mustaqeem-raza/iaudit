@@ -36,7 +36,7 @@ php artisan storage:link                         # uploaded audit files 404 with
 ```
 
 - There is no frontend build step. Nothing to compile, no npm scripts.
-- **The test suite is not a usable signal yet.** 24 of 25 tests fail (checked 2026-11-28). Every Feature test dies in `RefreshDatabase` because `2025_09_05_204143_create_questions_iaudit_table.php` declares a foreign key on `department_id`, a column it never creates. The tests are stock Breeze tests; none covers project code.
+- **Feature tests remain blocked at migration time.** `RefreshDatabase` fails because `2025_09_05_204143_create_questions_iaudit_table.php` declares a foreign key on `department_id`, a column it never creates. The focused `tests/Unit/UserDatabaseRoleTest.php` does not use the database and passes independently.
 - Clear the config cache before running tests (`composer test` does). A cached config would point `RefreshDatabase` at the real MySQL database.
 
 ## Architecture
@@ -78,7 +78,8 @@ php artisan storage:link                         # uploaded audit files 404 with
 - Three roles (Administrator, Director, IPM Consultant) and a fixed permission matrix, both in `config/database-management.php`. `AppServiceProvider` defines one Gate per permission; each database-management route checks it with `can:`, and views hide buttons with `@can`. The Audits list and the reports need `view-audits` (Administrators only since 2026-12-11, until the client decides).
 - `/dashboard` (where login, `/` and the logo lead) is `DashboardController`: Audits for Administrators, the Overview for other roles, otherwise a "No access yet" page.
 - A holder of the other system's `administrator` role is always an Administrator. That role is read from the shared spatie tables (`roles`, `model_has_roles`) through `User::sharedRoles()`, which is read only: never write those tables.
-- Everyone else gets a row in `user_roles_iaudit` on `/access`. It counts only while they are Nutrastat staff (`shared_roles.staff`): `User::databaseRole()` decides.
+- Everyone else gets a row in `user_roles_iaudit` on `/access`. It counts only while they are Nutrastat staff (`shared_roles.staff`), except the fixed test accounts in `database-management.test_access`, which count only on local development and the named staging host.
+- `TestUsersSeeder` seeds the iAudit roles for all three configured test accounts and records each changed role as a System audit-trail entry. Its test-account staff exception is limited to local development and the named staging host; it never grants these exceptions on production.
 - A restore never deletes: questions that aren't in the restored version are hidden, or retired when they have answers.
 
 ### Audit submission

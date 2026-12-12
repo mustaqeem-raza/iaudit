@@ -82,9 +82,9 @@ These add backend specifics to the principles in `CLAUDE.md`. They describe what
 - Database management has roles (Week 4), and since 2026-12-11 so do the Audits list and the reports: `view-audits`, Administrators only for now. The API has none.
   - The roles and the fixed permission matrix are in `config/database-management.php` (`roles`, `permissions`). `AppServiceProvider` defines one Gate per permission, with a deny message built from the config. Gate names are descriptive (`edit-questions`), so they never collide with a policy. There are no policies.
   - Each database-management route has `->middleware('can:<gate>')`; a new one needs it too. Form Requests keep `authorize()` returning true.
-  - `User::databaseRole()` decides a user's role: a holder of the other system's `administrator` role (`shared_roles` config) is an Administrator; otherwise the row in `user_roles_iaudit`, which counts only while the user is staff. The relations it reads (`iauditRole`, `sharedRoles`) load once per request on the guard's user.
+  - `User::databaseRole()` decides a user's role: a holder of the other system's `administrator` role (`shared_roles` config) is an Administrator; otherwise the row in `user_roles_iaudit`, which counts only while the user is staff. The fixed test accounts in `database-management.test_access` count as staff only on local development and the named staging host. The relations it reads (`iauditRole`, `sharedRoles`) load once per request on the guard's user.
   - The shared spatie tables (`roles`, `model_has_roles`, `permissions`…) belong to the other system. Read them only through `User::sharedRoles()` / `SharedRole`; never write them, and don't add the spatie package.
-  - Roles are given, changed and removed only by `AccessController`, which writes the role row and an audit trail row in one transaction. It refuses your own row and giving a role to a Nutrastat administrator; removing a row always works.
+  - Roles are normally given, changed and removed only by `AccessController`, which writes the role row and an audit trail row in one transaction. It refuses your own row and giving a role to a Nutrastat administrator; removing a row always works. `TestUsersSeeder` is the documented test-only exception: it seeds the configured test roles with System audit-trail entries, and is restricted to local development/the named staging host.
 
 ## Files and PDF
 
@@ -123,4 +123,4 @@ Jobs, queues, events, listeners, scheduled tasks, mail, notifications, cache cal
 ## Tests
 
 - Pest 3 on in-memory SQLite, with `RefreshDatabase` applied to `tests/Feature` in `tests/Pest.php`.
-- Only stock Breeze tests exist, and Feature tests fail at migration time (see "Commands" in `CLAUDE.md`). A new feature test fails the same way until that migration is fixed. Write it if asked, and say it could not run.
+- Feature tests fail at migration time (see "Commands" in `CLAUDE.md`); a new feature test fails the same way until that migration is fixed. Database-independent Unit tests can run, as `tests/Unit/UserDatabaseRoleTest.php` does.

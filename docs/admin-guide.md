@@ -4,7 +4,8 @@ For the Administrators and Directors who look after the audit question bank in t
 
 ## Getting access
 
-- **Only Nutrastat staff can use database management.** Staff are the people who hold the *administrator* or *ipm consultant* role in the main Nutrastat system. Ship and head-office logins never get access.
+- **Nutrastat staff can use database management.** Staff are the people who hold the *administrator* or *ipm consultant* role in the main Nutrastat system. Ship and head-office logins never get access.
+- **Test-only exception:** the three accounts listed in `database-management.test_access` can be used without Nutrastat roles on local development and the named staging host only. `TestUsersSeeder` assigns their iAudit roles; this exception is not active on production.
 - **Nutrastat administrators are Administrators here automatically.** Anyone with the *administrator* role in the main Nutrastat system is an iAudit Administrator. That role is managed in the main system, not in iAudit. If every Administrator is locked out, someone gives the role again there.
 - **Everyone else is given a role on the Access page** by an Administrator.
 - **A role stops working when the person is no longer staff.** If their role in the main Nutrastat system is removed, their iAudit role has no effect from their next click. The Access page marks such rows.
@@ -88,12 +89,12 @@ Who changed what, newest first: when, who, the action, the question code (or fil
 ### Access
 
 - Administrators only. It shows the permission matrix (✓ allowed, – not allowed, your role's column highlighted) and who has which role, and lets you:
-  - **give access**: choose a person from the list of Nutrastat staff, choose a role, then **Give access**;
+  - **give access**: choose a person from the list of Nutrastat staff (plus the configured test accounts on local/staging), choose a role, then **Give access**;
   - **change** a role with the list on that person's row, then **Save**;
   - **remove** a role with **Remove**.
 - Nutrastat administrators are listed with a "From Nutrastat" label and can't be changed here.
 - Every give, change and remove is recorded in the audit trail.
-- **Why the Person list is short.** It holds only Nutrastat staff who can still be given a role. Ship and head-office logins, which make up most accounts, can't hold a role. The Nutrastat administrators and anyone who already has a role are left out too (they are in the table instead). That leaves a handful of people.
+- **Why the Person list is short.** It holds Nutrastat staff and the configured local/staging test accounts who can still be given a role. Ship and head-office logins, which make up most accounts, can't hold a role. Nutrastat administrators and anyone who already has an iAudit role are left out too (they are in the table instead). That leaves a handful of people.
 
 ### Searching long lists
 
