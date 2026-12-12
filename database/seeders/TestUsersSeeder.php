@@ -26,7 +26,8 @@ class TestUsersSeeder extends Seeder
             $database = config("database.connections.{$connection}.database");
 
             if (! $this->command->confirm(
-                "Write the test users to {$database} on {$host} for https://" . self::STAGING_HOST . '?',
+                "Write the test users to {$database} on {$host} for https://"
+                    . config('database-management.test_access.staging_host') . '?',
                 false
             )) {
                 throw new RuntimeException('Staging test-user seeding was not confirmed. No users were changed.');
