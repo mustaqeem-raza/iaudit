@@ -24,12 +24,12 @@ For the Administrators and Directors who look after the audit question bank in t
 | Import and export data | ✓ | ✓ | |
 | Restore a previous version | ✓ | ✓ | |
 | View the audit trail | ✓ | ✓ | |
-| Delete questions permanently | ✓ | | |
+| Delete (hide) unanswered questions | ✓ | | |
 | Manage users and roles | ✓ | | |
 | View audits and reports (for now) | ✓ | | |
 
 - **Administrator**: everything.
-- **Director**: everything except deleting questions and managing roles.
+- **Director**: every Database management capability except deleting questions and managing roles. Submitted audits and reports remain Administrator-only for now.
 - **IPM Consultant**: can look, not change. Buttons you can't use are hidden, and a question opens read only.
 
 The sidebar shows only the pages your role can open:
